@@ -1,0 +1,352 @@
+# ClaimFlow 설계 문서 (DESIGN.md)
+
+> 이 문서는 구현 계획과 설계 의도를 정리한 작업 지침입니다. 실제 구현 현황은 README.md에 기록합니다. 구현하면서 설계가 바뀌면 이 문서도 함께 고칩니다.
+
+> 보험 Core 업무 중 **보험금 청구 → 서류 보완 → 지급심사 → 지급**까지의 흐름을 Java/Spring Boot로 구현한 사이드 프로젝트입니다.
+> 대용량 지급 정산 배치, 외부 기관 연계의 정합성 처리, 개인정보 보호, CI 파이프라인, 그리고 **AI 에이전트가 안전하게 호출할 수 있는 조회 API**까지 다룹니다.
+
+---
+
+## 1. 왜 만들었나
+
+실무에서 외부 시스템과 연동하며 같은 문제를 반복해서 겪었습니다.
+
+- **외부 호출은 성공했는데 DB 저장이 실패하면?** 두 시스템의 상태가 어긋납니다. (SKT ADXP 연동 프로젝트)
+- **배포 요청만 기록하고 실제 결과를 확인하지 않으면?** DB 상태와 실제 상태가 달라집니다. (하나은행 AI 플랫폼)
+- **수십만 건 데이터를 한 번에 메모리에 올리면?** 서버가 내려갑니다. (방위사업청 원가 시스템)
+
+보험금 지급은 이 세 문제가 모두 모이는 업무입니다. 병원 서류를 외부에서 받아 오고, 상태가 정확해야 하며, 매일 대량의 지급 건을 정산해야 합니다. 실무 회고에서 "다음에는 이렇게 하겠다"고 정리한 해법을 이 프로젝트에서 직접 구현했습니다.
+
+---
+
+## 2. 핵심 기능
+
+| 기능 | 설명 | 다루는 기술 주제 |
+|---|---|---|
+| 청구 접수·심사 API | 청구 접수부터 지급까지 상태 흐름을 가진 REST API | 도메인 설계, 상태 전이 규칙, 동시성 제어 |
+| 외부 서류 연계 | 가상 병원 API에서 진단서를 받아 오고, 실패 시 재시도와 정합성 점검 | Outbox 패턴, 멱등성, 보상 처리, Reconcile 배치 |
+| 지급 정산 배치 | 승인된 청구 수십만 건을 매일 정산해 지급 내역 생성 | Spring Batch, Chunk 처리, 재시작 |
+| 공통 모듈 | 개인정보 마스킹, 감사 로그, 공통 응답·예외 처리 | 공통 Framework, 금융보안 |
+| 심사자 화면 | 청구 목록, 상세, 승인·반려 화면 | React, TypeScript |
+| AI 에이전트용 조회 API | 고객이 AI 비서를 통해 "내 청구 진행 상황"을 조회 | MCP, 권한 최소화, 감사 로그 |
+| CI 파이프라인 | 푸시할 때마다 테스트·빌드 자동 실행 | GitHub Actions, Testcontainers |
+
+---
+
+## 3. 아키텍처
+
+```mermaid
+flowchart LR
+    subgraph Client
+        WEB[심사자 화면<br/>React]
+        AGENT[AI 에이전트<br/>MCP Client]
+    end
+
+    subgraph ClaimFlow
+        API[claim-api<br/>Spring Boot]
+        MCP[agent-gateway<br/>MCP Server]
+        BATCH[claim-batch<br/>Spring Batch]
+        COMMON[common<br/>마스킹·감사로그·공통응답]
+    end
+
+    DB[(PostgreSQL)]
+    HOSP[mock-hospital<br/>가상 병원 서류 API]
+
+    WEB -->|REST| API
+    AGENT -->|조회 전용| MCP
+    MCP -->|REST| API
+    API --> DB
+    BATCH --> DB
+    BATCH -->|Outbox 처리·재시도| HOSP
+    API -.uses.-> COMMON
+    BATCH -.uses.-> COMMON
+    MCP -.uses.-> COMMON
+```
+
+- **claim-api**: 청구·심사 비즈니스 로직과 REST API
+- **claim-batch**: 지급 정산 배치, Outbox 이벤트 처리, Reconcile 배치
+- **agent-gateway**: AI 에이전트 전용 MCP 서버. 조회만 가능하고, 반드시 claim-api를 거쳐 데이터에 접근합니다
+- **mock-hospital**: 외부 병원 서류 API를 흉내 내는 가상 서버. 일정 확률로 실패·지연을 일으켜 장애 상황을 재현합니다
+- **common**: 모든 모듈이 공유하는 마스킹, 감사 로그, 공통 응답·예외 처리
+
+---
+
+## 4. 도메인: 청구 상태 흐름
+
+```mermaid
+stateDiagram-v2
+    [*] --> RECEIVED: 청구 접수
+    RECEIVED --> DOC_REQUESTED: 서류 부족
+    DOC_REQUESTED --> UNDER_REVIEW: 서류 보완 완료
+    RECEIVED --> UNDER_REVIEW: 서류 수신 완료
+    UNDER_REVIEW --> APPROVED: 지급 승인
+    UNDER_REVIEW --> REJECTED: 부지급
+    APPROVED --> PAID: 지급 정산 완료
+    REJECTED --> [*]
+    PAID --> [*]
+```
+
+| 상태 | 의미 |
+|---|---|
+| RECEIVED | 청구 접수 |
+| DOC_REQUESTED | 서류 보완 요청 |
+| UNDER_REVIEW | 심사 중 |
+| APPROVED | 지급 승인 |
+| REJECTED | 부지급 |
+| PAID | 지급 완료 |
+
+**설계 원칙**
+- 상태 전이는 도메인 객체(`Claim`)의 메서드로만 가능합니다. 허용되지 않은 전이는 예외를 던집니다. 예: `REJECTED → APPROVED`
+- 모든 상태 변경은 `claim_status_history`에 남겨 **누가, 언제, 왜** 바꿨는지 추적합니다.
+- 심사자 두 명이 같은 청구를 동시에 승인하는 일을 막기 위해 **낙관적 락**(`version` 컬럼)을 씁니다.
+
+---
+
+## 5. API 설계
+
+### 청구 (고객)
+
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/v1/claims` | 청구 접수 (`Idempotency-Key` 헤더 필수) |
+| GET | `/api/v1/claims/{claimNo}` | 청구 상세 조회 |
+| POST | `/api/v1/claims/{claimNo}/documents` | 보완 서류 제출 |
+
+### 심사 (심사자)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/api/v1/review/claims?status=UNDER_REVIEW&page=0` | 심사 대기 목록 |
+| POST | `/api/v1/review/claims/{claimNo}/approve` | 지급 승인 |
+| POST | `/api/v1/review/claims/{claimNo}/reject` | 부지급 (사유 필수) |
+| POST | `/api/v1/review/claims/{claimNo}/request-documents` | 서류 보완 요청 |
+
+### 공통 응답 형식
+
+```json
+{
+  "success": true,
+  "data": { "claimNo": "CL-20261224-000123", "status": "UNDER_REVIEW" },
+  "error": null,
+  "traceId": "8f3c2a..."
+}
+```
+
+**멱등성**: 고객이 네트워크 문제로 "청구하기"를 두 번 눌러도 청구가 한 건만 생기도록, `Idempotency-Key`를 `idempotency_key` 테이블에 저장하고 같은 키의 요청에는 처음 결과를 그대로 돌려줍니다.
+
+---
+
+## 6. 데이터 모델
+
+```mermaid
+erDiagram
+    CUSTOMER ||--o{ POLICY : "가입"
+    POLICY ||--o{ CLAIM : "청구"
+    CLAIM ||--o{ CLAIM_DOCUMENT : "첨부"
+    CLAIM ||--o{ CLAIM_STATUS_HISTORY : "이력"
+    CLAIM ||--o| PAYMENT : "지급"
+    CLAIM ||--o{ OUTBOX_EVENT : "연계 이벤트"
+```
+
+| 테이블 | 주요 컬럼 |
+|---|---|
+| customer | id, name, rrn_encrypted(주민번호 암호화), phone |
+| policy | id, customer_id, product_code, coverage_amount, status |
+| claim | id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at |
+| claim_document | id, claim_id, doc_type, source(HOSPITAL/CUSTOMER), received_at |
+| claim_status_history | id, claim_id, from_status, to_status, actor, reason, changed_at |
+| payment | id, claim_id, amount, paid_at, batch_job_id |
+| outbox_event | id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at |
+| idempotency_key | key, request_hash, response_body, created_at |
+| audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, masked_detail, created_at |
+
+---
+
+## 7. 외부 연계와 정합성 (이 프로젝트의 핵심)
+
+청구가 접수되면 병원에 진단서를 요청해야 합니다. 그런데 **DB 저장과 외부 API 호출은 하나의 트랜잭션으로 묶을 수 없습니다.** DB는 롤백할 수 있지만, 이미 나간 외부 호출은 되돌릴 수 없기 때문입니다.
+
+### 해결: Outbox 패턴 + Reconcile 배치
+
+```mermaid
+sequenceDiagram
+    participant C as 고객
+    participant API as claim-api
+    participant DB as PostgreSQL
+    participant W as Outbox Worker
+    participant H as mock-hospital
+
+    C->>API: 청구 접수
+    API->>DB: claim 저장 + outbox_event 저장 (같은 트랜잭션)
+    API-->>C: 접수 완료
+    W->>DB: PENDING 이벤트 조회
+    W->>H: 진단서 요청
+    alt 성공
+        H-->>W: 진단서
+        W->>DB: claim_document 저장, 이벤트 DONE
+    else 실패·타임아웃
+        W->>DB: retry_count 증가, next_retry_at 지연 (지수 백오프)
+    end
+```
+
+1. **같은 트랜잭션에 기록**: 청구와 "병원에 서류를 요청하라"는 이벤트를 함께 저장합니다. 둘 다 저장되거나 둘 다 안 됩니다.
+2. **별도 워커가 처리**: 워커가 이벤트를 읽어 외부 API를 호출합니다. 실패하면 점점 간격을 늘려 다시 시도합니다.
+3. **타임아웃은 "실패"가 아니라 "결과 모름"**: 병원 쪽에서는 이미 처리됐을 수 있습니다. 그래서 재시도할 때 같은 요청 ID를 보내 중복 처리를 막습니다.
+4. **Reconcile 배치**: 일정 시간이 지나도 완료되지 않은 이벤트와 서류 없이 멈춘 청구를 주기적으로 찾아 다시 처리하거나 운영자에게 알립니다.
+
+> 실무에서 콜백 유실과 외부 연계 불일치를 겪으며 회고로 남겼던 "주기적으로 실제 상태를 확인해 맞추는 장치"를 직접 구현한 부분입니다.
+
+---
+
+## 8. 지급 정산 배치
+
+매일 밤 `APPROVED` 상태의 청구를 모아 지급 내역을 만들고 `PAID`로 바꿉니다.
+
+| 항목 | 설계 |
+|---|---|
+| 처리 방식 | Spring Batch Chunk 처리 (Reader → Processor → Writer, chunk size 1,000) |
+| Reader | 페이징 대신 **커서/키셋 방식**으로 읽어, 대용량에서도 뒤로 갈수록 느려지지 않게 함 |
+| 재시작 | 중간에 실패하면 마지막으로 성공한 chunk 다음부터 재시작 |
+| 중복 방지 | `payment.claim_id`에 유니크 제약을 걸어 같은 청구가 두 번 지급되지 않게 함 |
+| 성능 측정 | 더미 데이터 50만 건 기준 처리 시간을 README에 기록 |
+
+> 방위사업청에서 수십만 행 엑셀 다운로드로 OOM 장애를 겪은 경험에서, "전부 메모리에 올리지 않고 나눠서 처리한다"는 원칙을 배치 설계에 그대로 적용했습니다.
+
+---
+
+## 9. 보안·컴플라이언스
+
+- **개인정보 마스킹**: 응답 DTO의 필드에 `@Masked(type = RRN)` 같은 어노테이션을 붙이면 JSON으로 나갈 때 자동으로 가려집니다. 예: `900101-1******`
+- **저장 시 암호화**: 주민등록번호는 암호화해서 저장합니다.
+- **감사 로그**: 심사 승인·반려, 개인정보 조회 같은 중요 행위는 AOP로 `audit_log`에 자동 기록합니다. 채널(WEB/API/AI_AGENT)도 함께 남깁니다.
+- **권한**: `CUSTOMER`, `REVIEWER`, `ADMIN` 역할을 구분합니다. 고객은 본인 청구만 볼 수 있습니다.
+- **로그 마스킹**: 애플리케이션 로그에도 개인정보가 찍히지 않도록 마스킹을 적용합니다.
+
+---
+
+## 10. AI 에이전트 연동 (MCP)
+
+AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가정했습니다. 고객이 AI 비서에게 "내 보험금 청구 어떻게 됐어?"라고 물으면, 에이전트가 이 서버를 호출해 답합니다.
+
+| MCP Tool | 설명 |
+|---|---|
+| `get_my_claims` | 본인 청구 목록과 현재 상태 |
+| `get_claim_status` | 특정 청구의 진행 단계와 필요한 서류 안내 |
+
+**설계 원칙: 에이전트에게는 최소 권한만**
+1. **조회만 허용**: 청구 접수, 승인, 지급 같은 변경 작업은 제공하지 않습니다. 돈과 계약이 바뀌는 행위는 사람이 직접 합니다.
+2. **본인 인증 토큰 필수**: 고객 본인의 토큰으로만 호출할 수 있고, 본인 청구만 보입니다.
+3. **항상 마스킹된 데이터만 반환**: 에이전트 응답에는 주민번호, 계좌번호 같은 원본 개인정보가 절대 포함되지 않습니다.
+4. **모든 호출을 감사 로그에 기록**: `channel = AI_AGENT`로 남겨 사람이 호출한 것과 구분합니다.
+5. **호출량 제한**: 에이전트가 반복 호출로 시스템에 부담을 주지 않도록 rate limit을 둡니다.
+
+---
+
+## 11. 기술 스택
+
+| 구분 | 기술 |
+|---|---|
+| Backend | Java 21, Spring Boot 3.x, Spring Batch, Spring Security, MyBatis |
+| Database | PostgreSQL 16, Flyway(스키마 버전 관리) |
+| Frontend | React, TypeScript, Vite |
+| AI 연동 | MCP Server (Spring AI MCP 또는 별도 구현) |
+| Test | JUnit 5, Testcontainers, MockWebServer |
+| Infra·CI | Docker Compose, GitHub Actions |
+| AI 개발도구 | Claude Code, Cursor |
+
+> **MyBatis를 고른 이유**: 금융권 레거시 시스템에서 많이 쓰는 SQL 중심 방식이고, 정산 배치처럼 쿼리를 직접 튜닝해야 하는 부분이 많기 때문입니다.
+
+---
+
+## 12. 프로젝트 구조
+
+```
+claimflow/
+├── common/            # 마스킹, 감사 로그, 공통 응답·예외, 암호화
+├── claim-api/         # 청구·심사 REST API
+├── claim-batch/       # 지급 정산 배치, Outbox Worker, Reconcile 배치
+├── agent-gateway/     # AI 에이전트용 MCP 서버 (조회 전용)
+├── mock-hospital/     # 가상 병원 서류 API (실패·지연 재현)
+├── web/               # React 심사자 화면
+├── docker-compose.yml
+└── .github/workflows/ci.yml
+```
+
+---
+
+## 13. 실행 방법
+
+```bash
+# 1. DB와 가상 병원 서버 실행
+docker compose up -d
+
+# 2. 백엔드 실행
+./gradlew :claim-api:bootRun
+
+# 3. 더미 데이터 생성 (청구 50만 건)
+./gradlew :claim-batch:bootRun --args='--job=generateDummyData --count=500000'
+
+# 4. 지급 정산 배치 실행
+./gradlew :claim-batch:bootRun --args='--job=paymentSettlement'
+
+# 5. 프론트엔드 실행
+cd web && npm install && npm run dev
+```
+
+---
+
+## 14. CI 파이프라인
+
+`main` 브랜치에 푸시하거나 PR을 올리면 GitHub Actions가 자동으로 실행합니다.
+
+1. Java 빌드와 단위 테스트
+2. Testcontainers로 실제 PostgreSQL을 띄워 통합 테스트
+3. 프론트엔드 빌드
+4. 테스트 결과 리포트 업로드
+
+**브랜치 전략**: `main`(배포 가능 상태) + `feature/*`(기능 개발). 모든 변경은 PR로 합치고, CI가 통과해야 머지합니다.
+
+---
+
+## 15. 테스트 전략
+
+| 종류 | 대상 | 예시 |
+|---|---|---|
+| 단위 테스트 | 도메인 규칙 | `REJECTED` 상태에서 승인하면 예외 발생 |
+| 통합 테스트 | API + DB | 같은 `Idempotency-Key`로 두 번 접수하면 청구는 1건 |
+| 장애 테스트 | 외부 연계 | 병원 API가 실패하면 재시도 후 `DONE`, 계속 실패하면 `FAILED` |
+| 동시성 테스트 | 낙관적 락 | 두 심사자가 동시에 승인하면 한 명만 성공 |
+| 배치 테스트 | 정산 | 중간에 실패한 뒤 재시작해도 지급이 중복되지 않음 |
+
+---
+
+## 16. 설계 결정 기록 (ADR)
+
+| 결정 | 이유 | 포기한 대안 |
+|---|---|---|
+| 외부 연계에 Outbox 패턴 사용 | DB 저장과 외부 호출의 불일치 방지 | 트랜잭션 안에서 바로 외부 호출 (롤백 불가) |
+| Kafka 대신 DB Outbox 폴링 | 작은 규모에서 인프라 부담 없이 같은 효과 | Kafka (규모가 커지면 전환 가능) |
+| 정산 배치는 키셋 방식으로 읽기 | 대용량에서 OFFSET 페이징이 점점 느려지는 문제 회피 | OFFSET 페이징 |
+| AI 에이전트는 조회 전용 | 금전·계약 변경은 사람이 해야 한다는 원칙 | 에이전트에 청구 접수 권한 부여 |
+| 낙관적 락 | 동시 승인 충돌이 드물어 비관적 락보다 가벼움 | `SELECT ... FOR UPDATE` |
+
+---
+
+## 17. 로드맵
+
+- [ ] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
+- [ ] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
+- [ ] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
+- [ ] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
+- [ ] **5단계**: 마스킹·감사 로그 공통 모듈, React 심사자 화면
+- [ ] **6단계**: AI 에이전트용 MCP 조회 서버
+
+---
+
+## 18. AI 개발도구 활용
+
+이 프로젝트는 Claude Code를 활용해 개발했습니다.
+
+- **활용한 곳**: 반복적인 코드(DTO, 매퍼, 테스트 골격) 생성, 테스트 케이스 아이디어 도출, 문서 초안
+- **직접 판단한 곳**: 상태 전이 규칙, 정합성 처리 방식, 보안 원칙 같은 설계 결정
+- **검증 방법**: 생성된 코드는 직접 리뷰하고, 테스트가 통과해야만 반영했습니다. AI가 만든 코드에서 발견한 문제와 수정 내역은 PR 설명에 남겼습니다.
