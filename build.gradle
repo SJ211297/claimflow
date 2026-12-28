@@ -23,8 +23,21 @@ subprojects {
         }
     }
 
-    tasks.withType(Test).configureEach {
-        useJUnitPlatform()
+    // Docker 없이도 빠르게 돌릴 수 있게 단위 테스트(test)와 통합 테스트(integrationTest)를 나눈다.
+    tasks.named('test') {
+        useJUnitPlatform { excludeTags 'integration' }
+    }
+
+    tasks.register('integrationTest', Test) {
+        description = 'Testcontainers로 실제 Oracle을 띄워 검증한다. Docker가 필요하다.'
+        group = 'verification'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform { includeTags 'integration' }
+    }
+
+    tasks.named('check') {
+        dependsOn 'integrationTest'
     }
 
     dependencies {
