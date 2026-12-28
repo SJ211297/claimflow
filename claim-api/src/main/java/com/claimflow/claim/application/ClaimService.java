@@ -2,18 +2,24 @@ package com.claimflow.claim.application;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.claimflow.claim.domain.Claim;
+import com.claimflow.claim.domain.ClaimDocument;
 import com.claimflow.claim.domain.ClaimRepository;
+import com.claimflow.claim.domain.ClaimStatus;
 import com.claimflow.claim.domain.ClaimTransition;
+import com.claimflow.claim.domain.DocumentSource;
+import com.claimflow.claim.domain.DocumentType;
 import com.claimflow.claim.domain.Policy;
 import com.claimflow.claim.exception.ClaimNotFoundException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
@@ -23,15 +29,18 @@ public class ClaimService {
 
     private final ClaimRepository claimRepository;
     private final ClaimStatusHistoryMapper claimStatusHistoryMapper;
+    private final ClaimDocumentMapper claimDocumentMapper;
     private final PolicyMapper policyMapper;
     private final ClaimNoGenerator claimNoGenerator;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimStatusHistoryMapper claimStatusHistoryMapper,
+                         ClaimDocumentMapper claimDocumentMapper,
                          PolicyMapper policyMapper,
                          ClaimNoGenerator claimNoGenerator) {
         this.claimRepository = claimRepository;
         this.claimStatusHistoryMapper = claimStatusHistoryMapper;
+        this.claimDocumentMapper = claimDocumentMapper;
         this.policyMapper = policyMapper;
         this.claimNoGenerator = claimNoGenerator;
     }
@@ -52,6 +61,19 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public Claim getClaim(String claimNo) {
         return loadOrThrow(claimNo);
+    }
+
+    /** 다음 페이지가 있는지 알 수 있게 size보다 1건 더 돌려준다. */
+    @Transactional(readOnly = true)
+    public List<Claim> findPageWithOneMore(ClaimStatus status, int page, int size) {
+        return claimRepository.findByStatus(status, (long) page * size, size + 1);
+    }
+
+    @Transactional
+    public ClaimDocument submitDocument(String claimNo, DocumentType docType) {
+        ClaimDocument document = loadOrThrow(claimNo).submitDocument(docType, DocumentSource.CUSTOMER);
+        claimDocumentMapper.insert(document);
+        return document;
     }
 
     @Transactional

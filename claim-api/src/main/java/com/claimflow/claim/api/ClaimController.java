@@ -13,8 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.claimflow.claim.api.dto.ClaimCreateRequest;
 import com.claimflow.claim.api.dto.ClaimResponse;
+import com.claimflow.claim.api.dto.DocumentResponse;
+import com.claimflow.claim.api.dto.DocumentSubmitRequest;
 import com.claimflow.claim.application.ClaimService;
 import com.claimflow.claim.domain.Claim;
+import com.claimflow.claim.domain.ClaimDocument;
 import com.claimflow.common.response.ApiResponse;
 
 @RestController
@@ -38,5 +41,13 @@ public class ClaimController {
     public ApiResponse<ClaimResponse> get(@PathVariable String claimNo) {
         Claim claim = claimService.getClaim(claimNo);
         return ApiResponse.success(ClaimResponse.from(claim));
+    }
+
+    @PostMapping("/{claimNo}/documents")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<DocumentResponse> submitDocument(@PathVariable String claimNo,
+                                                        @Valid @RequestBody DocumentSubmitRequest request) {
+        ClaimDocument document = claimService.submitDocument(claimNo, request.docType());
+        return ApiResponse.success(DocumentResponse.of(claimNo, document));
     }
 }

@@ -1,5 +1,7 @@
 package com.claimflow.claim.infrastructure.persistence;
 
+import java.util.List;
+
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -11,6 +13,9 @@ public interface ClaimMapper {
     void insert(ClaimEntity claim);
 
     ClaimEntity findByClaimNo(@Param("claimNo") String claimNo);
+
+    List<ClaimEntity> findByStatus(@Param("status") String status, @Param("offset") long offset,
+                                   @Param("limit") int limit);
 
     /**
      * status/approvedAmount/version을 갱신한다. WHERE id = ? AND version = expectedVersion 조건 때문에

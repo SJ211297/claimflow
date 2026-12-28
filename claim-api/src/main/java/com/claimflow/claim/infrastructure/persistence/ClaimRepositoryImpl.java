@@ -1,5 +1,6 @@
 package com.claimflow.claim.infrastructure.persistence;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
@@ -31,6 +32,11 @@ public class ClaimRepositoryImpl implements ClaimRepository {
             return Optional.empty();
         }
         return Optional.of(toDomain(entity));
+    }
+
+    @Override
+    public List<Claim> findByStatus(ClaimStatus status, long offset, int limit) {
+        return claimMapper.findByStatus(status.name(), offset, limit).stream().map(this::toDomain).toList();
     }
 
     @Override

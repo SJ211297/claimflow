@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
 import com.claimflow.claim.exception.ClaimNotFoundException;
+import com.claimflow.claim.exception.DocumentNotAcceptedException;
 import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
@@ -59,6 +60,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InvalidClaimStatusTransitionException.class)
     public ResponseEntity<ApiResponse<Void>> handleInvalidTransition(InvalidClaimStatusTransitionException e) {
         return respond(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION", e);
+    }
+
+    @ExceptionHandler(DocumentNotAcceptedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDocumentNotAccepted(DocumentNotAcceptedException e) {
+        return respond(HttpStatus.CONFLICT, "DOCUMENT_NOT_ACCEPTED", e);
     }
 
     @ExceptionHandler(OptimisticLockConflictException.class)

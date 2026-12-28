@@ -1,5 +1,6 @@
 package com.claimflow.claim.domain;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -10,6 +11,9 @@ public interface ClaimRepository {
     void save(Claim claim);
 
     Optional<Claim> findByClaimNo(String claimNo);
+
+    /** 해당 상태의 청구를 먼저 접수된 순서로 조회한다. */
+    List<Claim> findByStatus(ClaimStatus status, long offset, int limit);
 
     /**
      * 상태 변경을 낙관적 락으로 반영한다.

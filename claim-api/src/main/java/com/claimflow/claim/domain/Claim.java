@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
+import com.claimflow.claim.exception.DocumentNotAcceptedException;
 import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 
 /**
@@ -117,6 +118,17 @@ public class Claim {
         this.status = to;
         this.version = this.version + 1;
         return new ClaimTransition(from, to, actor, reason, LocalDateTime.now());
+    }
+
+    /**
+     * 서류 제출. 상태는 바꾸지 않는다. 엉뚱한 서류가 와도 심사로 넘어가지 않게,
+     * 심사자가 확인한 뒤 startReview로 넘긴다.
+     */
+    public ClaimDocument submitDocument(DocumentType docType, DocumentSource source) {
+        if (status != ClaimStatus.RECEIVED && status != ClaimStatus.DOC_REQUESTED) {
+            throw new DocumentNotAcceptedException(status);
+        }
+        return new ClaimDocument(id, docType, source, LocalDateTime.now());
     }
 
     private void ensureCanTransitionTo(ClaimStatus to) {

@@ -31,6 +31,15 @@
         WHERE claim_no = #{claimNo}
     </select>
 
+    <!-- 심사 대기 목록은 앞쪽 몇 페이지만 보므로 OFFSET으로 충분하다. 전체를 훑는 배치는 키셋 방식으로 읽는다. -->
+    <select id="findByStatus" resultMap="claimResultMap">
+        SELECT id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at
+        FROM claim
+        WHERE status = #{status}
+        ORDER BY id
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
     <!-- expectedVersion은 전이 전에 읽은 버전. 일치하지 않으면 0건 갱신되어 낙관적 락 충돌로 처리된다. -->
     <update id="updateStatus">
         UPDATE claim

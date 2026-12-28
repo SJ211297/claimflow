@@ -19,6 +19,7 @@ import com.claimflow.claim.domain.ClaimRepository;
 import com.claimflow.claim.domain.Policy;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
 
@@ -29,7 +30,7 @@ class ClaimServiceTest {
     private final PolicyMapper policyMapper = mock(PolicyMapper.class);
     private final ClaimNoGenerator claimNoGenerator = mock(ClaimNoGenerator.class);
     private final ClaimService claimService =
-            new ClaimService(claimRepository, historyMapper, policyMapper, claimNoGenerator);
+            new ClaimService(claimRepository, historyMapper, mock(ClaimDocumentMapper.class), policyMapper, claimNoGenerator);
 
     @Test
     void 접수하면_청구와_최초_이력을_저장한다() {
