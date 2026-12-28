@@ -1,0 +1,37 @@
+package com.claimflow.claim.api;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.claimflow.claim.application.ClaimService;
+import com.claimflow.claim.exception.PolicyNotFoundException;
+
+class ClaimControllerTest {
+
+    private final ClaimService claimService = mock(ClaimService.class);
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ClaimController(claimService))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+
+    @Test
+    void 없는_계약으로_접수하면_404와_공통_응답_형식을_돌려준다() throws Exception {
+        when(claimService.createClaim(eq(999L), any())).thenThrow(new PolicyNotFoundException(999L));
+
+        mockMvc.perform(post("/api/v1/claims")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"policyId\": 999, \"claimAmount\": 500000}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("POLICY_NOT_FOUND"));
+    }
+}
