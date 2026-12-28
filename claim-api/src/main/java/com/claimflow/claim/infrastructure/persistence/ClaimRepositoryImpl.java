@@ -1,0 +1,66 @@
+package com.claimflow.claim.infrastructure.persistence;
+
+import java.util.Optional;
+
+import org.springframework.stereotype.Repository;
+
+import com.claimflow.claim.domain.Claim;
+import com.claimflow.claim.domain.ClaimRepository;
+import com.claimflow.claim.domain.ClaimStatus;
+
+@Repository
+public class ClaimRepositoryImpl implements ClaimRepository {
+
+    private final ClaimMapper claimMapper;
+
+    public ClaimRepositoryImpl(ClaimMapper claimMapper) {
+        this.claimMapper = claimMapper;
+    }
+
+    @Override
+    public void save(Claim claim) {
+        ClaimEntity entity = toEntity(claim);
+        claimMapper.insert(entity);
+        claim.assignId(entity.getId());
+    }
+
+    @Override
+    public Optional<Claim> findByClaimNo(String claimNo) {
+        ClaimEntity entity = claimMapper.findByClaimNo(claimNo);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        return Optional.of(toDomain(entity));
+    }
+
+    @Override
+    public int updateStatus(Claim claim, long expectedVersion) {
+        return claimMapper.updateStatus(toEntity(claim), expectedVersion);
+    }
+
+    private ClaimEntity toEntity(Claim claim) {
+        ClaimEntity entity = new ClaimEntity();
+        entity.setId(claim.getId());
+        entity.setClaimNo(claim.getClaimNo());
+        entity.setPolicyId(claim.getPolicyId());
+        entity.setStatus(claim.getStatus().name());
+        entity.setClaimAmount(claim.getClaimAmount());
+        entity.setApprovedAmount(claim.getApprovedAmount());
+        entity.setVersion(claim.getVersion());
+        entity.setCreatedAt(claim.getCreatedAt());
+        return entity;
+    }
+
+    private Claim toDomain(ClaimEntity entity) {
+        return Claim.reconstruct(
+                entity.getId(),
+                entity.getClaimNo(),
+                entity.getPolicyId(),
+                ClaimStatus.valueOf(entity.getStatus()),
+                entity.getClaimAmount(),
+                entity.getApprovedAmount(),
+                entity.getVersion(),
+                entity.getCreatedAt()
+        );
+    }
+}

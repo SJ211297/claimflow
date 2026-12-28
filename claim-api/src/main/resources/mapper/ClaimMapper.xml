@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.ClaimMapper">
+
+    <resultMap id="claimResultMap" type="com.claimflow.claim.infrastructure.persistence.ClaimEntity">
+        <id property="id" column="id"/>
+        <result property="claimNo" column="claim_no"/>
+        <result property="policyId" column="policy_id"/>
+        <result property="status" column="status"/>
+        <result property="claimAmount" column="claim_amount"/>
+        <result property="approvedAmount" column="approved_amount"/>
+        <result property="version" column="version"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <!-- Oracle은 keyColumn을 지정하지 않으면 생성된 키 대신 ROWID를 돌려준다. -->
+    <insert id="insert" parameterType="com.claimflow.claim.infrastructure.persistence.ClaimEntity"
+            useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO claim (claim_no, policy_id, status, claim_amount, approved_amount, version, created_at)
+        VALUES (#{claimNo}, #{policyId}, #{status}, #{claimAmount}, #{approvedAmount}, #{version}, #{createdAt})
+    </insert>
+
+    <select id="findByClaimNo" resultMap="claimResultMap">
+        SELECT id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at
+        FROM claim
+        WHERE claim_no = #{claimNo}
+    </select>
+
+    <!-- expectedVersion은 전이 전에 읽은 버전. 일치하지 않으면 0건 갱신되어 낙관적 락 충돌로 처리된다. -->
+    <update id="updateStatus">
+        UPDATE claim
+        SET status = #{claim.status},
+            approved_amount = #{claim.approvedAmount},
+            version = #{claim.version}
+        WHERE id = #{claim.id}
+          AND version = #{expectedVersion}
+    </update>
+
+</mapper>

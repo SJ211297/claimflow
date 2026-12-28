@@ -1,0 +1,18 @@
+package com.claimflow.claim.infrastructure.persistence;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+@Mapper
+public interface ClaimMapper {
+
+    void insert(ClaimEntity claim);
+
+    ClaimEntity findByClaimNo(@Param("claimNo") String claimNo);
+
+    /**
+     * status/approvedAmount/version을 갱신한다. WHERE id = ? AND version = expectedVersion 조건 때문에
+     * 다른 트랜잭션이 먼저 갱신했으면 0건이 반환된다 (낙관적 락 충돌).
+     */
+    int updateStatus(@Param("claim") ClaimEntity claim, @Param("expectedVersion") long expectedVersion);
+}
