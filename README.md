@@ -24,7 +24,7 @@
 
 ## 기술 스택
 
-- Java 21 · Spring Boot 3 · MyBatis · PostgreSQL · Flyway · JUnit 5 · Testcontainers
+- Java 21 · Spring Boot 3 · MyBatis · Oracle Database · Flyway · JUnit 5 · Testcontainers
 
 ## 실행 방법
 

@@ -49,7 +49,7 @@ flowchart LR
         COMMON[common<br/>마스킹·감사로그·공통응답]
     end
 
-    DB[(PostgreSQL)]
+    DB[(Oracle)]
     HOSP[mock-hospital<br/>가상 병원 서류 API]
 
     WEB -->|REST| API
@@ -117,6 +117,7 @@ stateDiagram-v2
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/api/v1/review/claims?status=UNDER_REVIEW&page=0` | 심사 대기 목록 |
+| POST | `/api/v1/review/claims/{claimNo}/start-review` | 서류 확인 완료, 심사 시작 |
 | POST | `/api/v1/review/claims/{claimNo}/approve` | 지급 승인 |
 | POST | `/api/v1/review/claims/{claimNo}/reject` | 부지급 (사유 필수) |
 | POST | `/api/v1/review/claims/{claimNo}/request-documents` | 서류 보완 요청 |
@@ -172,7 +173,7 @@ erDiagram
 sequenceDiagram
     participant C as 고객
     participant API as claim-api
-    participant DB as PostgreSQL
+    participant DB as Oracle
     participant W as Outbox Worker
     participant H as mock-hospital
 
@@ -247,7 +248,7 @@ AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가�
 | 구분 | 기술 |
 |---|---|
 | Backend | Java 21, Spring Boot 3.x, Spring Batch, Spring Security, MyBatis |
-| Database | PostgreSQL 16, Flyway(스키마 버전 관리) |
+| Database | Oracle Autonomous Database (Oracle Cloud), Flyway(스키마 버전 관리) |
 | Frontend | React, TypeScript, Vite |
 | AI 연동 | MCP Server (Spring AI MCP 또는 별도 구현) |
 | Test | JUnit 5, Testcontainers, MockWebServer |
@@ -300,7 +301,7 @@ cd web && npm install && npm run dev
 `main` 브랜치에 푸시하거나 PR을 올리면 GitHub Actions가 자동으로 실행합니다.
 
 1. Java 빌드와 단위 테스트
-2. Testcontainers로 실제 PostgreSQL을 띄워 통합 테스트
+2. Testcontainers로 실제 Oracle을 띄워 통합 테스트
 3. 프론트엔드 빌드
 4. 테스트 결과 리포트 업로드
 
@@ -329,6 +330,7 @@ cd web && npm install && npm run dev
 | 정산 배치는 키셋 방식으로 읽기 | 대용량에서 OFFSET 페이징이 점점 느려지는 문제 회피 | OFFSET 페이징 |
 | AI 에이전트는 조회 전용 | 금전·계약 변경은 사람이 해야 한다는 원칙 | 에이전트에 청구 접수 권한 부여 |
 | 낙관적 락 | 동시 승인 충돌이 드물어 비관적 락보다 가벼움 | `SELECT ... FOR UPDATE` |
+| DB로 Oracle 사용 (Oracle Cloud Autonomous DB) | 금융권에서 많이 쓰는 DB로 SQL 중심 개발을 연습하고, 무료 티어로 비용과 로컬 메모리 부담 없이 실제 클라우드 환경에서 운영하기 위해 | PostgreSQL (로컬 Docker) |
 
 ---
 
