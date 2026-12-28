@@ -1,0 +1,36 @@
+# Build output
+build/
+out/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Node (web/)
+node_modules/
+web/dist/
+
+# Oracle Wallet (접속 인증서)
+[Ww]allet*/
+*.sso
+*.p12
+*.jks
+tnsnames.ora
