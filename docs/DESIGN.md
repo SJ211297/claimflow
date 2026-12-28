@@ -343,7 +343,7 @@ cd web && npm install && npm run dev
 
 ## 17. 로드맵
 
-- [ ] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
+- [x] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
 - [ ] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
 - [ ] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
 - [ ] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
