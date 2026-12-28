@@ -11,12 +11,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimRepository;
+import com.claimflow.claim.domain.Policy;
+import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
@@ -32,7 +35,7 @@ class ClaimServiceTest {
 
     @Test
     void 청구번호가_중복되면_새_번호로_다시_저장하고_이력은_한_번만_남긴다() {
-        when(policyMapper.countById(1L)).thenReturn(1);
+        when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
         when(claimNoGenerator.next()).thenReturn("CL-TEST-000001", "CL-TEST-000002");
         doThrow(new DuplicateKeyException("중복")).doNothing().when(claimRepository).save(any());
 
@@ -44,7 +47,7 @@ class ClaimServiceTest {
 
     @Test
     void 청구번호가_계속_중복되면_세_번_시도한_뒤_예외를_던진다() {
-        when(policyMapper.countById(1L)).thenReturn(1);
+        when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
         when(claimNoGenerator.next()).thenReturn("CL-TEST-000001");
         doThrow(new DuplicateKeyException("중복")).when(claimRepository).save(any());
 
@@ -57,12 +60,27 @@ class ClaimServiceTest {
 
     @Test
     void 없는_계약으로_접수하면_예외를_던지고_아무것도_저장하지_않는다() {
-        when(policyMapper.countById(999L)).thenReturn(0);
+        when(policyMapper.findById(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> claimService.createClaim(999L, BigDecimal.valueOf(500_000)))
                 .isInstanceOf(PolicyNotFoundException.class);
 
         verify(claimRepository, never()).save(any());
         verify(historyMapper, never()).insert(any());
+    }
+
+    @Test
+    void 해지된_계약으로_접수하면_예외를_던지고_아무것도_저장하지_않는다() {
+        when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("TERMINATED")));
+
+        assertThatThrownBy(() -> claimService.createClaim(1L, BigDecimal.valueOf(500_000)))
+                .isInstanceOf(PolicyNotActiveException.class);
+
+        verify(claimRepository, never()).save(any());
+        verify(historyMapper, never()).insert(any());
+    }
+
+    private static Policy policy(String status) {
+        return new Policy(1L, status, BigDecimal.valueOf(50_000_000));
     }
 }

@@ -10,8 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimRepository;
 import com.claimflow.claim.domain.ClaimTransition;
+import com.claimflow.claim.domain.Policy;
 import com.claimflow.claim.exception.ClaimNotFoundException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
+import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
@@ -43,8 +45,9 @@ public class ClaimService {
     @Transactional
     public Claim createClaim(Long policyId, BigDecimal claimAmount) {
         // FK 위반을 500으로 흘리지 않고, 호출자가 원인을 알 수 있게 먼저 확인한다. FK 제약은 최종 안전장치로 남는다.
-        if (policyMapper.countById(policyId) == 0) {
-            throw new PolicyNotFoundException(policyId);
+        // 청구 금액이 보장 한도를 넘어도 접수한다. 한도까지는 지급받을 수 있어야 하므로 승인할 때 제한한다.
+        if (!loadPolicyOrThrow(policyId).isActive()) {
+            throw new PolicyNotActiveException(policyId);
         }
         for (int attempt = 1; attempt <= MAX_CLAIM_NO_RETRY; attempt++) {
             Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
@@ -78,7 +81,8 @@ public class ClaimService {
 
     @Transactional
     public Claim approve(String claimNo, String actor, BigDecimal approvedAmount) {
-        return applyTransition(claimNo, claim -> claim.approve(actor, approvedAmount));
+        return applyTransition(claimNo, claim -> claim.approve(
+                actor, approvedAmount, loadPolicyOrThrow(claim.getPolicyId()).coverageAmount()));
     }
 
     @Transactional
@@ -102,6 +106,10 @@ public class ClaimService {
     private void recordInitialHistory(Claim claim) {
         ClaimTransition initial = new ClaimTransition(null, claim.getStatus(), "SYSTEM", "청구 접수", LocalDateTime.now());
         claimStatusHistoryMapper.insert(toHistoryEntity(claim.getId(), initial));
+    }
+
+    private Policy loadPolicyOrThrow(Long policyId) {
+        return policyMapper.findById(policyId).orElseThrow(() -> new PolicyNotFoundException(policyId));
     }
 
     private Claim loadOrThrow(String claimNo) {

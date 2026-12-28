@@ -34,4 +34,16 @@ class ClaimControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("POLICY_NOT_FOUND"));
     }
+
+    @Test
+    void 예상하지_못한_오류는_내부_정보를_숨기고_500으로_응답한다() throws Exception {
+        when(claimService.createClaim(any(), any())).thenThrow(new IllegalStateException("ORA-00942 내부 정보"));
+
+        mockMvc.perform(post("/api/v1/claims")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"policyId\": 1, \"claimAmount\": 500000}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.error.message").value("일시적인 오류가 발생했습니다."));
+    }
 }

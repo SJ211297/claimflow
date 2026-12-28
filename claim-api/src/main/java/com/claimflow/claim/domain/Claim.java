@@ -7,6 +7,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.claimflow.claim.exception.ApprovedAmountExceededException;
 import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 
 /**
@@ -22,7 +23,7 @@ public class Claim {
     static {
         ALLOWED_TRANSITIONS.put(ClaimStatus.RECEIVED, EnumSet.of(ClaimStatus.DOC_REQUESTED, ClaimStatus.UNDER_REVIEW));
         ALLOWED_TRANSITIONS.put(ClaimStatus.DOC_REQUESTED, EnumSet.of(ClaimStatus.UNDER_REVIEW));
-        ALLOWED_TRANSITIONS.put(ClaimStatus.UNDER_REVIEW, EnumSet.of(ClaimStatus.APPROVED, ClaimStatus.REJECTED));
+        ALLOWED_TRANSITIONS.put(ClaimStatus.UNDER_REVIEW, EnumSet.of(ClaimStatus.DOC_REQUESTED, ClaimStatus.APPROVED, ClaimStatus.REJECTED));
         ALLOWED_TRANSITIONS.put(ClaimStatus.APPROVED, EnumSet.of(ClaimStatus.PAID));
         ALLOWED_TRANSITIONS.put(ClaimStatus.REJECTED, EnumSet.noneOf(ClaimStatus.class));
         ALLOWED_TRANSITIONS.put(ClaimStatus.PAID, EnumSet.noneOf(ClaimStatus.class));
@@ -79,9 +80,19 @@ public class Claim {
         return transitionTo(ClaimStatus.UNDER_REVIEW, actor, "서류 확인 완료, 심사 시작");
     }
 
-    public ClaimTransition approve(String actor, BigDecimal approvedAmount) {
-        if (approvedAmount == null || approvedAmount.signum() < 0) {
-            throw new IllegalArgumentException("승인 금액은 0 이상이어야 합니다.");
+    /**
+     * 지급 승인. 승인 금액은 청구 금액과 계약의 보장 한도 중 작은 값까지만 허용한다.
+     * 지급할 금액이 0원이면 승인이 아니라 부지급(reject)으로 처리한다.
+     */
+    public ClaimTransition approve(String actor, BigDecimal approvedAmount, BigDecimal coverageAmount) {
+        // 상태부터 확인한다. 이미 끝난 청구에 금액 오류를 알려 주면 호출자가 금액만 고쳐 다시 시도하게 된다.
+        ensureCanTransitionTo(ClaimStatus.APPROVED);
+        if (approvedAmount == null || approvedAmount.signum() <= 0) {
+            throw new IllegalArgumentException("승인 금액은 0보다 커야 합니다.");
+        }
+        BigDecimal limit = claimAmount.min(coverageAmount);
+        if (approvedAmount.compareTo(limit) > 0) {
+            throw new ApprovedAmountExceededException(limit);
         }
         ClaimTransition transition = transitionTo(ClaimStatus.APPROVED, actor, "지급 승인");
         this.approvedAmount = approvedAmount;
@@ -101,13 +112,17 @@ public class Claim {
     }
 
     private ClaimTransition transitionTo(ClaimStatus to, String actor, String reason) {
-        if (!ALLOWED_TRANSITIONS.getOrDefault(status, EnumSet.noneOf(ClaimStatus.class)).contains(to)) {
-            throw new InvalidClaimStatusTransitionException(status, to);
-        }
+        ensureCanTransitionTo(to);
         ClaimStatus from = status;
         this.status = to;
         this.version = this.version + 1;
         return new ClaimTransition(from, to, actor, reason, LocalDateTime.now());
+    }
+
+    private void ensureCanTransitionTo(ClaimStatus to) {
+        if (!ALLOWED_TRANSITIONS.getOrDefault(status, EnumSet.noneOf(ClaimStatus.class)).contains(to)) {
+            throw new InvalidClaimStatusTransitionException(status, to);
+        }
     }
 
     public void assignId(Long id) {
