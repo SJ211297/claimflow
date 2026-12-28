@@ -11,4 +11,9 @@ public record ClaimCreateRequest(
         @NotNull Long policyId,
         @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal claimAmount
 ) {
+
+    /** 같은 요청인지 비교할 때 쓰는 값. 500000과 500000.00은 같은 금액이므로 표기를 통일한다. */
+    public String canonicalContent() {
+        return policyId + "|" + claimAmount.stripTrailingZeros().toPlainString();
+    }
 }

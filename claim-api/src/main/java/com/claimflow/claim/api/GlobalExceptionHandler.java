@@ -20,6 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
 import com.claimflow.claim.exception.ClaimNotFoundException;
 import com.claimflow.claim.exception.DocumentNotAcceptedException;
+import com.claimflow.claim.exception.IdempotencyKeyReusedException;
 import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
@@ -55,6 +56,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApprovedAmountExceededException.class)
     public ResponseEntity<ApiResponse<Void>> handleAmountExceeded(ApprovedAmountExceededException e) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, "APPROVED_AMOUNT_EXCEEDED", e);
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIdempotencyKeyReused(IdempotencyKeyReusedException e) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", e);
     }
 
     @ExceptionHandler(InvalidClaimStatusTransitionException.class)

@@ -14,12 +14,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.claimflow.claim.application.ClaimService;
+import com.claimflow.claim.application.IdempotencyService;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.infrastructure.persistence.IdempotencyKeyMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 class ClaimControllerTest {
 
     private final ClaimService claimService = mock(ClaimService.class);
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ClaimController(claimService))
+    private final IdempotencyService idempotencyService =
+            new IdempotencyService(mock(IdempotencyKeyMapper.class), new ObjectMapper());
+    private final MockMvc mockMvc = MockMvcBuilders
+            .standaloneSetup(new ClaimController(claimService, idempotencyService))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
 
@@ -28,6 +34,7 @@ class ClaimControllerTest {
         when(claimService.createClaim(eq(999L), any())).thenThrow(new PolicyNotFoundException(999L));
 
         mockMvc.perform(post("/api/v1/claims")
+                        .header("Idempotency-Key", "test-key")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"policyId\": 999, \"claimAmount\": 500000}"))
                 .andExpect(status().isNotFound())
@@ -40,6 +47,7 @@ class ClaimControllerTest {
         when(claimService.createClaim(any(), any())).thenThrow(new IllegalStateException("ORA-00942 내부 정보"));
 
         mockMvc.perform(post("/api/v1/claims")
+                        .header("Idempotency-Key", "test-key")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"policyId\": 1, \"claimAmount\": 500000}"))
                 .andExpect(status().isInternalServerError())

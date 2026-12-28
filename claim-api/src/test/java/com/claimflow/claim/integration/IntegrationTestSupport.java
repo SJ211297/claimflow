@@ -2,6 +2,8 @@ package com.claimflow.claim.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.util.UUID;
+
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -59,8 +61,14 @@ abstract class IntegrationTestSupport {
     }
 
     ResultActions requestCreate(long policyId, String claimAmount) throws Exception {
-        return postJson("/api/v1/claims",
-                "{\"policyId\": %d, \"claimAmount\": %s}".formatted(policyId, claimAmount));
+        return requestCreate(UUID.randomUUID().toString(), policyId, claimAmount);
+    }
+
+    ResultActions requestCreate(String idempotencyKey, long policyId, String claimAmount) throws Exception {
+        return mockMvc.perform(post("/api/v1/claims")
+                .header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"policyId\": %d, \"claimAmount\": %s}".formatted(policyId, claimAmount)));
     }
 
     String createClaim(String claimAmount) throws Exception {
