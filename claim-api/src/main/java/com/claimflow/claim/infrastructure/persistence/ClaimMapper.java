@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface ClaimMapper {
 
+    long nextClaimNoSequence();
+
     void insert(ClaimEntity claim);
 
     ClaimEntity findByClaimNo(@Param("claimNo") String claimNo);

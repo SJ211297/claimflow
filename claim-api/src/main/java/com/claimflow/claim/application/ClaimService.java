@@ -3,7 +3,6 @@ package com.claimflow.claim.application;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +20,6 @@ import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
 
 @Service
 public class ClaimService {
-
-    // claim_no 충돌(생일 문제로 극히 드묾)이 나면 번호를 새로 뽑아 재시도한다. 무한 루프 방지용 상한.
-    // 같은 트랜잭션에서 재시도해도 되는 이유: Oracle은 실패한 INSERT 문장만 롤백하고 트랜잭션은 유지한다.
-    // (PostgreSQL은 트랜잭션 전체가 중단되므로 DB를 바꾸면 이 재시도도 바꿔야 한다.)
-    private static final int MAX_CLAIM_NO_RETRY = 3;
 
     private final ClaimRepository claimRepository;
     private final ClaimStatusHistoryMapper claimStatusHistoryMapper;
@@ -49,19 +43,10 @@ public class ClaimService {
         if (!loadPolicyOrThrow(policyId).isActive()) {
             throw new PolicyNotActiveException(policyId);
         }
-        for (int attempt = 1; attempt <= MAX_CLAIM_NO_RETRY; attempt++) {
-            Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
-            try {
-                claimRepository.save(claim);
-                recordInitialHistory(claim);
-                return claim;
-            } catch (DuplicateKeyException e) {
-                if (attempt == MAX_CLAIM_NO_RETRY) {
-                    throw e;
-                }
-            }
-        }
-        throw new IllegalStateException("청구 번호 생성에 실패했습니다.");
+        Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
+        claimRepository.save(claim);
+        recordInitialHistory(claim);
+        return claim;
     }
 
     @Transactional(readOnly = true)

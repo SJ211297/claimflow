@@ -20,6 +20,11 @@
         VALUES (#{claimNo}, #{policyId}, #{status}, #{claimAmount}, #{approvedAmount}, #{version}, #{createdAt})
     </insert>
 
+    <!-- MyBatis는 같은 트랜잭션에서 같은 SELECT를 캐시한다. 끄지 않으면 두 번째 호출부터 같은 번호가 나온다. -->
+    <select id="nextClaimNoSequence" resultType="long" flushCache="true" useCache="false">
+        SELECT claim_no_seq.NEXTVAL FROM dual
+    </select>
+
     <select id="findByClaimNo" resultMap="claimResultMap">
         SELECT id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at
         FROM claim
