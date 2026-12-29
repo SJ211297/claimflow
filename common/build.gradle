@@ -1,0 +1,4 @@
+dependencies {
+    // 공통 응답 포맷(ApiResponse)만 담당하는 순수 Java 모듈. 외부 프레임워크 의존 없음.
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}

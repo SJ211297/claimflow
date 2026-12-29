@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: claim-api
+  config:
+    # 루트의 .env를 읽는다. Gradle(bootRun)은 claim-api/에서, IDE는 보통 루트에서 실행되므로 두 위치를 모두 본다.
+    import: "optional:file:.env[.properties],optional:file:../.env[.properties]"
+  datasource:
+    url: ${DB_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    # 기본값 OTHER는 Oracle 드라이버가 거부한다(ORA-17004). approved_amount처럼 null을 넣는 컬럼 때문에 필요하다.
+    jdbc-type-for-null: "NULL"
+
+server:
+  port: ${SERVER_PORT:8080}

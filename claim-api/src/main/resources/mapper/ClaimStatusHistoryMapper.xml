@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper">
+
+    <insert id="insert" parameterType="com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity">
+        INSERT INTO claim_status_history (claim_id, from_status, to_status, actor, reason, changed_at)
+        VALUES (#{claimId}, #{fromStatus}, #{toStatus}, #{actor}, #{reason}, #{changedAt})
+    </insert>
+
+</mapper>

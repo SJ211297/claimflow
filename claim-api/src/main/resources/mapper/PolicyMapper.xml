@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.PolicyMapper">
+
+    <!-- Policy는 setter가 없는 record라 생성자로 매핑한다. -->
+    <resultMap id="policyResultMap" type="com.claimflow.claim.domain.Policy">
+        <constructor>
+            <idArg name="id" column="id" javaType="java.lang.Long"/>
+            <arg name="status" column="status" javaType="java.lang.String"/>
+            <arg name="coverageAmount" column="coverage_amount" javaType="java.math.BigDecimal"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findById" resultMap="policyResultMap">
+        SELECT id, status, coverage_amount
+        FROM policy
+        WHERE id = #{policyId}
+    </select>
+
+</mapper>

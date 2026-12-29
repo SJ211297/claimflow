@@ -49,7 +49,7 @@ flowchart LR
         COMMON[common<br/>마스킹·감사로그·공통응답]
     end
 
-    DB[(PostgreSQL)]
+    DB[(Oracle)]
     HOSP[mock-hospital<br/>가상 병원 서류 API]
 
     WEB -->|REST| API
@@ -79,6 +79,7 @@ stateDiagram-v2
     RECEIVED --> DOC_REQUESTED: 서류 부족
     DOC_REQUESTED --> UNDER_REVIEW: 서류 보완 완료
     RECEIVED --> UNDER_REVIEW: 서류 수신 완료
+    UNDER_REVIEW --> DOC_REQUESTED: 심사 중 서류 부족 발견
     UNDER_REVIEW --> APPROVED: 지급 승인
     UNDER_REVIEW --> REJECTED: 부지급
     APPROVED --> PAID: 지급 정산 완료
@@ -99,6 +100,8 @@ stateDiagram-v2
 - 상태 전이는 도메인 객체(`Claim`)의 메서드로만 가능합니다. 허용되지 않은 전이는 예외를 던집니다. 예: `REJECTED → APPROVED`
 - 모든 상태 변경은 `claim_status_history`에 남겨 **누가, 언제, 왜** 바꿨는지 추적합니다.
 - 심사자 두 명이 같은 청구를 동시에 승인하는 일을 막기 위해 **낙관적 락**(`version` 컬럼)을 씁니다.
+- 접수할 때는 계약이 유효한지(`ACTIVE`)만 확인하고, 청구 금액이 보장 한도를 넘어도 접수합니다. 승인할 때 승인 금액을 **청구 금액과 보장 한도 중 작은 값**까지로 제한합니다.
+- 승인 한도는 청구 1건 기준입니다. 같은 계약의 누적 지급액은 아직 확인하지 않습니다.
 
 ---
 
@@ -110,13 +113,14 @@ stateDiagram-v2
 |---|---|---|
 | POST | `/api/v1/claims` | 청구 접수 (`Idempotency-Key` 헤더 필수) |
 | GET | `/api/v1/claims/{claimNo}` | 청구 상세 조회 |
-| POST | `/api/v1/claims/{claimNo}/documents` | 보완 서류 제출 |
+| POST | `/api/v1/claims/{claimNo}/documents` | 서류 제출 (서류 종류만 기록, `RECEIVED`·`DOC_REQUESTED`에서만 가능). 상태는 심사자가 `start-review`로 바꿈 |
 
 ### 심사 (심사자)
 
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/api/v1/review/claims?status=UNDER_REVIEW&page=0` | 심사 대기 목록 |
+| POST | `/api/v1/review/claims/{claimNo}/start-review` | 서류 확인 완료, 심사 시작 |
 | POST | `/api/v1/review/claims/{claimNo}/approve` | 지급 승인 |
 | POST | `/api/v1/review/claims/{claimNo}/reject` | 부지급 (사유 필수) |
 | POST | `/api/v1/review/claims/{claimNo}/request-documents` | 서류 보완 요청 |
@@ -132,7 +136,7 @@ stateDiagram-v2
 }
 ```
 
-**멱등성**: 고객이 네트워크 문제로 "청구하기"를 두 번 눌러도 청구가 한 건만 생기도록, `Idempotency-Key`를 `idempotency_key` 테이블에 저장하고 같은 키의 요청에는 처음 결과를 그대로 돌려줍니다.
+**멱등성**: 고객이 네트워크 문제로 "청구하기"를 두 번 눌러도 청구가 한 건만 생기도록, `Idempotency-Key`를 `idempotency_key` 테이블에 저장하고 같은 키의 요청에는 처음 결과를 그대로 돌려줍니다. 키와 청구는 같은 트랜잭션에 저장하므로 접수가 실패하면 키도 롤백되어 다시 시도할 수 있습니다. 같은 키로 다른 내용을 보내면 422로 거절합니다. 인증을 도입하면 고객별로 키를 구분하도록 유니크 조건에 고객 ID를 추가합니다.
 
 ---
 
@@ -157,7 +161,7 @@ erDiagram
 | claim_status_history | id, claim_id, from_status, to_status, actor, reason, changed_at |
 | payment | id, claim_id, amount, paid_at, batch_job_id |
 | outbox_event | id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at |
-| idempotency_key | key, request_hash, response_body, created_at |
+| idempotency_key | idem_key, request_hash, response_body, created_at |
 | audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, masked_detail, created_at |
 
 ---
@@ -172,7 +176,7 @@ erDiagram
 sequenceDiagram
     participant C as 고객
     participant API as claim-api
-    participant DB as PostgreSQL
+    participant DB as Oracle
     participant W as Outbox Worker
     participant H as mock-hospital
 
@@ -247,7 +251,7 @@ AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가�
 | 구분 | 기술 |
 |---|---|
 | Backend | Java 21, Spring Boot 3.x, Spring Batch, Spring Security, MyBatis |
-| Database | PostgreSQL 16, Flyway(스키마 버전 관리) |
+| Database | Oracle Autonomous Database (Oracle Cloud), Flyway(스키마 버전 관리) |
 | Frontend | React, TypeScript, Vite |
 | AI 연동 | MCP Server (Spring AI MCP 또는 별도 구현) |
 | Test | JUnit 5, Testcontainers, MockWebServer |
@@ -300,7 +304,7 @@ cd web && npm install && npm run dev
 `main` 브랜치에 푸시하거나 PR을 올리면 GitHub Actions가 자동으로 실행합니다.
 
 1. Java 빌드와 단위 테스트
-2. Testcontainers로 실제 PostgreSQL을 띄워 통합 테스트
+2. Testcontainers로 실제 Oracle을 띄워 통합 테스트
 3. 프론트엔드 빌드
 4. 테스트 결과 리포트 업로드
 
@@ -329,12 +333,17 @@ cd web && npm install && npm run dev
 | 정산 배치는 키셋 방식으로 읽기 | 대용량에서 OFFSET 페이징이 점점 느려지는 문제 회피 | OFFSET 페이징 |
 | AI 에이전트는 조회 전용 | 금전·계약 변경은 사람이 해야 한다는 원칙 | 에이전트에 청구 접수 권한 부여 |
 | 낙관적 락 | 동시 승인 충돌이 드물어 비관적 락보다 가벼움 | `SELECT ... FOR UPDATE` |
+| DB로 Oracle 사용 (Oracle Cloud Autonomous DB) | 금융권에서 많이 쓰는 DB로 SQL 중심 개발을 연습하고, 무료 티어로 비용과 로컬 메모리 부담 없이 실제 클라우드 환경에서 운영하기 위해 | PostgreSQL (로컬 Docker) |
+| 보장 한도는 접수가 아니라 승인에서 제한 | 병원비가 한도보다 커도 한도까지는 지급받을 수 있어야 하므로, 접수에서 막으면 정당한 청구가 거절됨 | 접수 시 한도 초과 청구 거절 |
+| 심사 중에도 서류 보완 요청 허용 | 서류 부족은 심사하면서 발견되는 경우가 많음 | 접수 직후에만 허용 |
+| 청구 번호는 DB 시퀀스로 발급 | 하루 100만 개 중 무작위로 뽑으면 약 1,200건만 돼도 충돌 확률이 50%에 이름 | 난수 + 충돌 시 재시도 (번호를 추측하기 어렵지만 대량 생성에서 실패) |
+| 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
 
 ---
 
 ## 17. 로드맵
 
-- [ ] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
+- [x] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
 - [ ] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
 - [ ] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
 - [ ] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
