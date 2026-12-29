@@ -2,6 +2,7 @@ package com.claimflow.claim.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,6 +24,7 @@ public class SecurityConfig {
                                             LoginAttemptLimiter limiter) throws Exception {
         return http
                 .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/demo-account").permitAll()
                         .requestMatchers("/api/v1/claims/**").hasRole(UserRole.CUSTOMER.name())
                         .requestMatchers("/api/v1/review/**").hasRole(UserRole.REVIEWER.name())
                         .requestMatchers("/api/v1/admin/**").hasRole(UserRole.ADMIN.name())

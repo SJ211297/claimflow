@@ -28,7 +28,10 @@ public class ClaimNoGenerator {
     }
 
     public String next() {
-        String date = LocalDate.now(ZONE).format(DATE_FORMAT);
-        return "CL-%s-%06d".formatted(date, claimMapper.nextClaimNoSequence());
+        return next(LocalDate.now(ZONE));
+    }
+
+    public String next(LocalDate receivedDate) {
+        return "CL-%s-%06d".formatted(receivedDate.format(DATE_FORMAT), claimMapper.nextClaimNoSequence());
     }
 }

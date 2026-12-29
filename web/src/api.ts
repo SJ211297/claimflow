@@ -73,6 +73,16 @@ export async function login(username: string, password: string): Promise<LoginUs
   return keepToken(await request('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }) }));
 }
 
+export interface DemoAccount {
+  username: string;
+  password: string;
+}
+
+/** 공개용 서버가 아니면 null이다. */
+export function fetchDemoAccount(): Promise<DemoAccount | null> {
+  return get('/auth/demo-account');
+}
+
 export async function logout(): Promise<void> {
   await post('/auth/logout');
   csrfToken = '';

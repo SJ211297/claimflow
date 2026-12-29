@@ -79,6 +79,34 @@ describe('로그인', () => {
     expect(screen.getByText('진단서')).toBeTruthy();
   });
 
+  it('체험 계정을 알려 주는 서버면 버튼 한 번으로 로그인한다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [fail(401, '로그인이 필요합니다.')],
+      '/api/v1/auth/demo-account': [ok({ username: 'reviewer1', password: 'open-pw' })],
+      '/api/v1/auth/login': [ok(REVIEWER)],
+      [LIST]: [ok({ items: [underReview], page: 0, hasNext: false })],
+    });
+    const user = open('/');
+
+    await user.click(await screen.findByRole('button', { name: '체험 계정으로 로그인' }));
+
+    expect(await screen.findByRole('link', { name: CLAIM_NO })).toBeTruthy();
+    const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith('/login'))!;
+    expect(String(init!.body)).toBe('username=reviewer1&password=open-pw');
+  });
+
+  it('체험 계정이 없는 서버면 안내를 보여 주지 않는다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [fail(401, '로그인이 필요합니다.')],
+      '/api/v1/auth/demo-account': [ok(null)],
+    });
+    open('/');
+
+    await screen.findByLabelText('아이디');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('가입 없이 둘러보기')).toBeNull();
+  });
+
   it('심사자가 아니면 안내만 보여 주고 청구를 조회하지 않는다', async () => {
     const fetchMock = mockServer({ '/api/v1/auth/me': [ok({ ...REVIEWER, role: 'CUSTOMER' })] });
     open('/');
