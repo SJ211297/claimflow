@@ -7,6 +7,8 @@ ext['testcontainers.version'] = '1.21.4'
 
 dependencies {
     implementation project(':claim-core')
+    // 로그 마스킹 설정(logback-spring.xml)을 적용한다.
+    runtimeOnly project(':common')
 
     implementation 'org.springframework.boot:spring-boot-starter-batch'
     implementation 'org.springframework.boot:spring-boot-starter-validation'

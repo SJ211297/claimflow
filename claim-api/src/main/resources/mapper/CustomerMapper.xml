@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.CustomerMapper">
+
+    <resultMap id="customerResultMap" type="com.claimflow.claim.infrastructure.persistence.CustomerRow">
+        <constructor>
+            <idArg name="id" column="id" javaType="java.lang.Long"/>
+            <arg name="name" column="name" javaType="java.lang.String"/>
+            <arg name="rrnEncrypted" column="rrn_encrypted" javaType="java.lang.String"/>
+            <arg name="phone" column="phone" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByPolicyId" resultMap="customerResultMap">
+        SELECT c.id, c.name, c.rrn_encrypted, c.phone
+        FROM customer c
+        JOIN policy p ON p.customer_id = c.id
+        WHERE p.id = #{policyId}
+    </select>
+
+    <update id="fillRrnIfAbsent">
+        UPDATE customer
+        SET rrn_encrypted = #{rrnEncrypted}
+        WHERE phone = #{phone} AND rrn_encrypted IS NULL
+    </update>
+
+</mapper>

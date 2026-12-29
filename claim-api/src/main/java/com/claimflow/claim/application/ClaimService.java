@@ -22,6 +22,7 @@ import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
+import com.claimflow.claim.infrastructure.persistence.CustomerRepository;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
 import com.claimflow.claim.outbox.HospitalDocumentOutbox;
 
@@ -32,6 +33,7 @@ public class ClaimService {
     private final ClaimStatusHistoryMapper claimStatusHistoryMapper;
     private final ClaimDocumentMapper claimDocumentMapper;
     private final PolicyMapper policyMapper;
+    private final CustomerRepository customerRepository;
     private final ClaimNoGenerator claimNoGenerator;
     private final HospitalDocumentOutbox hospitalDocumentOutbox;
 
@@ -39,12 +41,14 @@ public class ClaimService {
                          ClaimStatusHistoryMapper claimStatusHistoryMapper,
                          ClaimDocumentMapper claimDocumentMapper,
                          PolicyMapper policyMapper,
+                         CustomerRepository customerRepository,
                          ClaimNoGenerator claimNoGenerator,
                          HospitalDocumentOutbox hospitalDocumentOutbox) {
         this.claimRepository = claimRepository;
         this.claimStatusHistoryMapper = claimStatusHistoryMapper;
         this.claimDocumentMapper = claimDocumentMapper;
         this.policyMapper = policyMapper;
+        this.customerRepository = customerRepository;
         this.claimNoGenerator = claimNoGenerator;
         this.hospitalDocumentOutbox = hospitalDocumentOutbox;
     }
@@ -64,8 +68,10 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public Claim getClaim(String claimNo) {
-        return loadOrThrow(claimNo);
+    public ClaimDetail getClaimDetail(String claimNo) {
+        Claim claim = loadOrThrow(claimNo);
+        // 계약에는 고객이 반드시 있다(NOT NULL, FK). 없다면 데이터가 깨진 것이므로 500이 맞다.
+        return new ClaimDetail(claim, customerRepository.findByPolicyId(claim.getPolicyId()).orElseThrow());
     }
 
     /** 다음 페이지가 있는지 알 수 있게 size보다 1건 더 돌려준다. */

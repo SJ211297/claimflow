@@ -157,7 +157,7 @@ erDiagram
 
 | 테이블 | 주요 컬럼 |
 |---|---|
-| customer | id, name, rrn_encrypted(주민번호 암호화), phone |
+| customer | id, name, rrn_encrypted(주민번호 암호화), phone, created_at |
 | policy | id, customer_id, product_code, coverage_amount, status |
 | claim | id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at |
 | claim_document | id, claim_id, doc_type, source(HOSPITAL/CUSTOMER), received_at |
@@ -228,11 +228,12 @@ sequenceDiagram
 
 ## 9. 보안·컴플라이언스
 
-- **개인정보 마스킹**: 응답 DTO의 필드에 `@Masked(type = RRN)` 같은 어노테이션을 붙이면 JSON으로 나갈 때 자동으로 가려집니다. 예: `900101-1******`
-- **저장 시 암호화**: 주민등록번호는 암호화해서 저장합니다.
+- **개인정보 마스킹**: 응답 DTO의 필드에 `@Masked(type = RRN)` 같은 어노테이션을 붙이면 JSON으로 나갈 때 자동으로 가려집니다. 예: `900101-1******`. 형식이 예상과 다르면 전체를 가립니다.
+- **저장 시 암호화**: 주민등록번호는 AES-256-GCM으로 암호화해서 저장합니다. 키는 환경변수(`PII_ENCRYPTION_KEY`)로 받고, 주민번호를 다루는 `claim-api`에만 줍니다.
 - **감사 로그**: 심사 승인·반려, 개인정보 조회 같은 중요 행위는 AOP로 `audit_log`에 자동 기록합니다. 채널(WEB/API/AI_AGENT)도 함께 남깁니다.
 - **권한**: `CUSTOMER`, `REVIEWER`, `ADMIN` 역할을 구분합니다. 고객은 본인 청구만 볼 수 있습니다.
-- **로그 마스킹**: 애플리케이션 로그에도 개인정보가 찍히지 않도록 마스킹을 적용합니다.
+- **로그 마스킹**: 애플리케이션 로그에도 개인정보가 찍히지 않도록 마스킹을 적용합니다. 예외 메시지까지 포함한 완성된 로그 한 건을 출력 직전에 가립니다. 이름은 일반 단어와 구분할 수 없어 찾지 못하므로, 개인정보를 담는 객체의 `toString`에서 값을 빼 둡니다.
+- **더미 주민번호**: 존재하지 않는 날짜(2월 30일)로 만들어 실제 사람의 번호와 겹치지 않게 합니다.
 
 ---
 
@@ -355,6 +356,7 @@ cd web && npm install && npm run dev
 | 청구 번호는 DB 시퀀스로 발급 | 하루 100만 개 중 무작위로 뽑으면 약 1,200건만 돼도 충돌 확률이 50%에 이름 | 난수 + 충돌 시 재시도 (번호를 추측하기 어렵지만 대량 생성에서 실패) |
 | 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
 | Outbox 이벤트를 임대(lease) 방식으로 맡음 | 외부 호출 동안 DB 트랜잭션과 커넥션을 붙잡지 않고, 워커가 죽어도 자동으로 풀림 | `SELECT ... FOR UPDATE SKIP LOCKED` (호출이 끝날 때까지 트랜잭션 유지, Oracle에서는 `FETCH FIRST`와 함께 쓸 수 없음) |
+| 주민번호를 앱에서 암호화 | DB 관리자나 유출된 백업에서도 원본을 볼 수 없고, 키를 필요한 앱에만 줄 수 있음 | Oracle TDE만 사용 (DB에 접속한 사람에게는 원본이 보임) |
 | 도메인과 DB 접근을 claim-core 모듈로 분리 | API와 배치가 같은 상태 전이 규칙을 쓰고, 배치에 웹 서버 코드가 딸려 오지 않게 함 | claim-batch가 claim-api에 의존 (웹 의존성 포함), 코드 복사 (규칙이 두 곳으로 나뉨) |
 
 ---

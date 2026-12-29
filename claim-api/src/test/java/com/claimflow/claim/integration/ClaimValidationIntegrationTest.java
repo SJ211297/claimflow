@@ -37,8 +37,8 @@ class ClaimValidationIntegrationTest extends IntegrationTestSupport {
     @Test
     void 해지된_계약으로는_접수할_수_없다() throws Exception {
         jdbcClient.sql("""
-                INSERT INTO policy (id, product_code, coverage_amount, status)
-                VALUES (900001, 'TEST-TERMINATED', 1000000, 'TERMINATED')
+                INSERT INTO policy (id, customer_id, product_code, coverage_amount, status)
+                SELECT 900001, MIN(id), 'TEST-TERMINATED', 1000000, 'TERMINATED' FROM customer
                 """).update();
 
         requestCreate(900001L, "1000")
