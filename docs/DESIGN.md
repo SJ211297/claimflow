@@ -285,8 +285,9 @@ claimflow/
 ## 13. 실행 방법
 
 ```bash
-# 1. DB와 가상 병원 서버 실행
+# 1. DB와 가상 병원 서버 실행 (병원 서버는 별도 터미널에서)
 docker compose up -d
+./gradlew :mock-hospital:bootRun
 
 # 2. 백엔드 실행
 ./gradlew :claim-api:bootRun

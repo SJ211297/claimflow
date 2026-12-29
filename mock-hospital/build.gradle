@@ -1,0 +1,11 @@
+// 외부 병원 시스템을 흉내 내는 서버. 실제 외부 시스템처럼 HTTP로만 만나도록 다른 모듈에 의존하지 않는다.
+plugins {
+    id 'org.springframework.boot'
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

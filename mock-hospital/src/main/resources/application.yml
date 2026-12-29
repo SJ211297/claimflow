@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: mock-hospital
+
+server:
+  port: ${MOCK_HOSPITAL_PORT:8090}
+
+hospital:
+  # 0이면 일어나지 않고 1이면 항상 일어난다. 병원 장애를 재현하려면 HOSPITAL_FAILURE_RATE=1로 실행한다.
+  failure-rate: 0.2
+  delay-rate: 0.1
+  delay: 5s
