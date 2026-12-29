@@ -133,7 +133,7 @@ stateDiagram-v2
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/api/v1/review/claims?status=UNDER_REVIEW&page=0` | 심사 대기 목록 |
-| GET | `/api/v1/review/claims/{claimNo}` | 청구 상세 조회 (마스킹된 고객 정보 포함) |
+| GET | `/api/v1/review/claims/{claimNo}` | 청구 상세 조회 (마스킹된 고객 정보, 서류, 처리 이력, 승인 한도, 다음에 가능한 상태 포함) |
 | POST | `/api/v1/review/claims/{claimNo}/start-review` | 서류 확인 완료, 심사 시작 |
 | POST | `/api/v1/review/claims/{claimNo}/approve` | 지급 승인 |
 | POST | `/api/v1/review/claims/{claimNo}/reject` | 부지급 (사유 필수) |
@@ -341,7 +341,7 @@ cd web && npm install && npm run dev
 
 1. Java 빌드와 단위 테스트
 2. Testcontainers로 실제 Oracle을 띄워 통합 테스트
-3. 프론트엔드 빌드 (`web/`을 만드는 5단계에 추가)
+3. 화면(`web/`) 테스트와 빌드
 4. 테스트 결과 리포트 업로드
 
 **브랜치 전략**: `main`(배포 가능 상태) + `feature/*`(기능 개발). 모든 변경은 PR로 합치고, CI가 통과해야 머지합니다.
@@ -376,6 +376,7 @@ cd web && npm install && npm run dev
 | 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
 | Outbox 이벤트를 임대(lease) 방식으로 맡음 | 외부 호출 동안 DB 트랜잭션과 커넥션을 붙잡지 않고, 워커가 죽어도 자동으로 풀림 | `SELECT ... FOR UPDATE SKIP LOCKED` (호출이 끝날 때까지 트랜잭션 유지, Oracle에서는 `FETCH FIRST`와 함께 쓸 수 없음) |
 | 주민번호를 앱에서 암호화 | DB 관리자나 유출된 백업에서도 원본을 볼 수 없고, 키를 필요한 앱에만 줄 수 있음 | Oracle TDE만 사용 (DB에 접속한 사람에게는 원본이 보임) |
+| 화면의 처리 버튼은 서버가 준 `nextStatuses`로 결정 | 상태 전이 규칙을 `Claim` 한 곳에만 두어 화면과 서버가 어긋나지 않음 | 화면에도 상태별 규칙을 작성 (규칙이 바뀌면 두 곳을 고쳐야 함) |
 | 로그인은 서버 세션 방식 | 로그아웃하면 즉시 막을 수 있고, 토큰을 브라우저 저장소에 두지 않아도 됨 | JWT (서버가 상태를 갖지 않지만 발급한 토큰을 바로 무효로 만들기 어려움) |
 | 감사 로그를 작업과 같은 트랜잭션에 저장 | 기록이 빠진 승인을 만들지 않음. 기록에 실패하면 승인도 취소됨 | 비동기 저장 (빠르지만 기록이 유실될 수 있음) |
 | 도메인과 DB 접근을 claim-core 모듈로 분리 | API와 배치가 같은 상태 전이 규칙을 쓰고, 배치에 웹 서버 코드가 딸려 오지 않게 함 | claim-batch가 claim-api에 의존 (웹 의존성 포함), 코드 복사 (규칙이 두 곳으로 나뉨) |
@@ -388,7 +389,7 @@ cd web && npm install && npm run dev
 - [x] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
 - [x] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
 - [x] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
-- [ ] **5단계**: 마스킹·감사 로그 공통 모듈, React 심사자 화면
+- [x] **5단계**: 마스킹·감사 로그 공통 모듈, React 심사자 화면
 - [ ] **6단계**: AI 에이전트용 MCP 조회 서버
 
 ---
