@@ -27,6 +27,8 @@ mybatis:
   configuration:
     map-underscore-to-camel-case: true
     jdbc-type-for-null: "NULL"
+    # Oracle 드라이버는 기본으로 10행씩 나눠 받는다. 1,000건을 읽을 때 왕복이 100번이 되지 않게 묶음 크기에 맞춘다.
+    default-fetch-size: 1000
 
 settlement:
   chunk-size: 1000

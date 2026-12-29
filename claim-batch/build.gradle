@@ -14,3 +14,18 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:oracle-free'
 }
+
+// 대용량 성능 측정. 오래 걸리므로 check에 포함하지 않는다. 예: ./gradlew :claim-batch:benchmark -Pcount=10000
+tasks.register('benchmark', Test) {
+    description = '임시 Oracle에 더미 청구를 만들고 정산 처리 시간을 잰다. Docker가 필요하다.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'benchmark' }
+    systemProperty 'benchmark.count', findProperty('count') ?: '500000'
+    // 전체를 메모리에 올리면 버티지 못할 크기로 제한해, 나눠서 처리하는지도 함께 확인한다.
+    maxHeapSize = '256m'
+    testLogging.showStandardStreams = true
+    // 측정은 할 때마다 다시 돌아야 한다.
+    outputs.upToDateWhen { false }
+}
