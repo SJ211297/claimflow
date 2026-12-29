@@ -305,7 +305,7 @@ cd web && npm install && npm run dev
 
 1. Java 빌드와 단위 테스트
 2. Testcontainers로 실제 Oracle을 띄워 통합 테스트
-3. 프론트엔드 빌드
+3. 프론트엔드 빌드 (`web/`을 만드는 5단계에 추가)
 4. 테스트 결과 리포트 업로드
 
 **브랜치 전략**: `main`(배포 가능 상태) + `feature/*`(기능 개발). 모든 변경은 PR로 합치고, CI가 통과해야 머지합니다.
