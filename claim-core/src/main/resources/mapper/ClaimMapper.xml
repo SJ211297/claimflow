@@ -50,6 +50,18 @@
         FETCH NEXT #{limit} ROWS ONLY
     </select>
 
+    <select id="findWithoutHospitalRequest" resultMap="claimResultMap">
+        SELECT c.id, c.claim_no, c.policy_id, c.status, c.claim_amount, c.approved_amount, c.version, c.created_at
+        FROM claim c
+        WHERE c.status IN
+              <foreach collection="statuses" item="status" open="(" separator=", " close=")">#{status}</foreach>
+          AND c.created_at &lt; #{createdBefore}
+          AND NOT EXISTS (SELECT 1 FROM outbox_event e WHERE e.aggregate_id = c.id AND e.event_type = #{eventType})
+          AND NOT EXISTS (SELECT 1 FROM claim_document d WHERE d.claim_id = c.id AND d.source = 'HOSPITAL')
+        ORDER BY c.id
+        FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
     <!-- expectedVersion은 전이 전에 읽은 버전. 일치하지 않으면 0건 갱신되어 낙관적 락 충돌로 처리된다. -->
     <update id="updateStatus">
         UPDATE claim

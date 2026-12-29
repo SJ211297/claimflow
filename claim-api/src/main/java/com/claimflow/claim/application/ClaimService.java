@@ -23,6 +23,7 @@ import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
+import com.claimflow.claim.outbox.HospitalDocumentOutbox;
 
 @Service
 public class ClaimService {

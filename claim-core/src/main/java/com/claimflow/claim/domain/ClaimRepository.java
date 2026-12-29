@@ -1,5 +1,6 @@
 package com.claimflow.claim.domain;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +18,9 @@ public interface ClaimRepository {
 
     /** 해당 상태의 청구 중 id가 afterId보다 큰 것을 id 순으로 조회한다. 전체를 훑는 배치용 키셋 조회. */
     List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit);
+
+    /** createdBefore 이전에 접수됐고 심사가 끝나지 않았는데, 병원 서류도 없고 요청한 기록도 없는 청구를 조회한다. */
+    List<Claim> findWithoutHospitalRequest(LocalDateTime createdBefore, int limit);
 
     /**
      * 상태 변경을 낙관적 락으로 반영한다.

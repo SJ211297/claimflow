@@ -50,3 +50,11 @@ outbox:
   max-attempts: 8
   base-delay: 10s
   max-delay: 10m
+
+reconcile:
+  batch-size: 1000
+  # 접수한 지 이만큼 지났는데 요청 기록이 없으면 누락으로 본다. 방금 접수 중인 청구를 건드리지 않기 위한 여유다.
+  missing-after: 30m
+  # 처리할 때가 지난 이벤트가 이만큼 밀려 있으면 워커가 멈춘 것으로 보고 알린다.
+  overdue-after: 1h
+  max-revivals: 3

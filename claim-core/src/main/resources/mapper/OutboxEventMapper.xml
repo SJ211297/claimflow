@@ -56,11 +56,52 @@
     <update id="markFailed">
         UPDATE outbox_event
         SET status = 'FAILED',
+            failure_type = #{failureType},
             version = version + 1,
             retry_count = retry_count + 1,
             last_error = #{error},
             processed_at = <include refid="now"/>
         WHERE id = #{id} AND version = #{version} AND status = 'PENDING'
     </update>
+
+    <sql id="claimBeforeDecision">
+        EXISTS (SELECT 1 FROM claim c
+                WHERE c.id = outbox_event.aggregate_id
+                  AND c.status IN
+                      <foreach collection="claimStatuses" item="status" open="(" separator=", " close=")">#{status}</foreach>)
+    </sql>
+
+    <update id="reviveExhausted">
+        UPDATE outbox_event
+        SET status = 'PENDING',
+            failure_type = NULL,
+            retry_count = 0,
+            reconcile_count = reconcile_count + 1,
+            version = version + 1,
+            next_retry_at = <include refid="now"/>,
+            processed_at = NULL
+        WHERE status = 'FAILED'
+          AND failure_type = 'EXHAUSTED'
+          AND reconcile_count &lt; #{maxRevivals}
+          AND <include refid="claimBeforeDecision"/>
+    </update>
+
+    <select id="findClaimNosNeedingAttention" resultType="string">
+        SELECT (SELECT claim_no FROM claim WHERE claim.id = outbox_event.aggregate_id)
+        FROM outbox_event
+        WHERE status = 'FAILED'
+          AND (failure_type = 'REJECTED' OR reconcile_count >= #{maxRevivals})
+          AND <include refid="claimBeforeDecision"/>
+        ORDER BY id
+        FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
+    <!-- 워커가 돌고 있다면 처리할 때가 된 이벤트가 오래 남아 있을 수 없다. -->
+    <select id="countOverdue" resultType="int">
+        SELECT COUNT(*)
+        FROM outbox_event
+        WHERE status = 'PENDING'
+          AND next_retry_at &lt; <include refid="now"/> - NUMTODSINTERVAL(#{overdueSeconds}, 'SECOND')
+    </select>
 
 </mapper>

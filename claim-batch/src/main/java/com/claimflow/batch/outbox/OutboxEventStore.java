@@ -11,6 +11,7 @@ import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.OutboxEventMapper;
 import com.claimflow.claim.outbox.HospitalDocumentRequested;
 import com.claimflow.claim.outbox.OutboxEvent;
+import com.claimflow.claim.outbox.OutboxFailureType;
 
 /** 이벤트의 DB 처리만 맡는다. 메서드마다 짧은 트랜잭션이며, 이 안에서 병원을 호출하지 않는다. */
 @Component
@@ -56,7 +57,7 @@ public class OutboxEventStore {
     public boolean retryLater(OutboxEvent event, String error) {
         int failures = event.retryCount() + 1;
         if (failures >= properties.maxAttempts()) {
-            fail(event, error);
+            markFailed(event, OutboxFailureType.EXHAUSTED, error);
             return true;
         }
         requireLease(event, outboxEventMapper.scheduleRetry(
@@ -65,8 +66,12 @@ public class OutboxEventStore {
     }
 
     @Transactional
-    public void fail(OutboxEvent event, String error) {
-        requireLease(event, outboxEventMapper.markFailed(event.id(), event.version(), truncate(error)));
+    public void reject(OutboxEvent event, String error) {
+        markFailed(event, OutboxFailureType.REJECTED, error);
+    }
+
+    private void markFailed(OutboxEvent event, OutboxFailureType type, String error) {
+        requireLease(event, outboxEventMapper.markFailed(event.id(), event.version(), type, truncate(error)));
     }
 
     private static void requireLease(OutboxEvent event, int updated) {

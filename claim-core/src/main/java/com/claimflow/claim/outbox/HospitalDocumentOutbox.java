@@ -1,4 +1,4 @@
-package com.claimflow.claim.application;
+package com.claimflow.claim.outbox;
 
 import java.util.UUID;
 
@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.DocumentType;
 import com.claimflow.claim.infrastructure.persistence.OutboxEventMapper;
-import com.claimflow.claim.outbox.HospitalDocumentRequested;
-import com.claimflow.claim.outbox.OutboxEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 

@@ -53,7 +53,7 @@ public class OutboxWorker {
         } catch (LeaseLostException e) {
             throw e;
         } catch (HospitalRejectedException e) {
-            store.fail(event, describe(e));
+            store.reject(event, describe(e));
             log.error("Outbox 이벤트 {} 실패, 재시도하지 않음: {}", event.id(), describe(e));
         } catch (RuntimeException e) {
             boolean gaveUp = store.retryLater(event, describe(e));
