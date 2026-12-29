@@ -55,7 +55,7 @@ class IdempotencyIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void 키가_없거나_비었거나_너무_길면_400이다() throws Exception {
-        postJson("/api/v1/claims", "{\"policyId\": 1, \"claimAmount\": 500000}")
+        postAs(CUSTOMER, "/api/v1/claims", "{\"policyId\": 1, \"claimAmount\": 500000}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
         requestCreate(" ", POLICY_ID, "500000").andExpect(status().isBadRequest());

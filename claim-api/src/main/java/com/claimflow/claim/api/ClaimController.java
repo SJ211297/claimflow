@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ import com.claimflow.claim.api.dto.DocumentSubmitRequest;
 import com.claimflow.claim.application.ClaimService;
 import com.claimflow.claim.application.IdempotencyService;
 import com.claimflow.claim.domain.ClaimDocument;
+import com.claimflow.claim.security.LoginUser;
 import com.claimflow.common.response.ApiResponse;
 
 @RestController
@@ -39,24 +41,29 @@ public class ClaimController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ClaimResponse> create(
+            @AuthenticationPrincipal LoginUser user,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody ClaimCreateRequest request) {
         ClaimResponse response = idempotencyService.execute(
-                idempotencyKey, request.canonicalContent(), ClaimResponse.class,
-                () -> ClaimResponse.from(claimService.createClaim(request.policyId(), request.claimAmount())));
+                user.getCustomerId(), idempotencyKey, request.canonicalContent(), ClaimResponse.class,
+                () -> ClaimResponse.from(claimService.createClaim(
+                        user.getCustomerId(), request.policyId(), request.claimAmount())));
         return ApiResponse.success(response);
     }
 
     @GetMapping("/{claimNo}")
-    public ApiResponse<ClaimDetailResponse> get(@PathVariable String claimNo) {
-        return ApiResponse.success(ClaimDetailResponse.from(claimService.getClaimDetail(claimNo)));
+    public ApiResponse<ClaimDetailResponse> get(@AuthenticationPrincipal LoginUser user,
+                                                @PathVariable String claimNo) {
+        return ApiResponse.success(ClaimDetailResponse.from(
+                claimService.getOwnClaimDetail(user.getCustomerId(), claimNo)));
     }
 
     @PostMapping("/{claimNo}/documents")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<DocumentResponse> submitDocument(@PathVariable String claimNo,
+    public ApiResponse<DocumentResponse> submitDocument(@AuthenticationPrincipal LoginUser user,
+                                                        @PathVariable String claimNo,
                                                         @Valid @RequestBody DocumentSubmitRequest request) {
-        ClaimDocument document = claimService.submitDocument(claimNo, request.docType());
+        ClaimDocument document = claimService.submitDocument(user.getCustomerId(), claimNo, request.docType());
         return ApiResponse.success(DocumentResponse.of(claimNo, document));
     }
 }

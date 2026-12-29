@@ -1,5 +1,8 @@
 package com.claimflow.claim.integration;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.security.SecureRandom;
@@ -20,8 +23,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.oracle.OracleContainer;
 
+import com.claimflow.claim.security.LoginUserService;
 import com.jayway.jsonpath.JsonPath;
 
 /**
@@ -35,8 +40,13 @@ import com.jayway.jsonpath.JsonPath;
 @Import(IntegrationTestSupport.OracleConfig.class)
 abstract class IntegrationTestSupport {
 
-    // V2 마이그레이션이 넣는 더미 계약. 보장 한도 5천만 원.
+    // 마이그레이션이 넣는 더미 계약과 계정. 1번 계약은 customer1의 것이고 보장 한도는 5천만 원이다.
     static final long POLICY_ID = 1L;
+    static final String CUSTOMER = "customer1";
+    static final String OTHER_CUSTOMER = "customer2";
+    static final String REVIEWER = "reviewer1";
+    static final String ADMIN = "admin1";
+    static final String PASSWORD = UUID.randomUUID().toString();
 
     @Autowired
     MockMvc mockMvc;
@@ -44,12 +54,16 @@ abstract class IntegrationTestSupport {
     @Autowired
     JdbcClient jdbcClient;
 
+    @Autowired
+    LoginUserService loginUserService;
+
     // 키를 코드에 적지 않도록 실행할 때마다 새로 만든다. 로컬 .env의 키보다 우선한다.
     @DynamicPropertySource
-    static void encryptionKey(DynamicPropertyRegistry registry) {
+    static void secrets(DynamicPropertyRegistry registry) {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         registry.add("pii.encryption-key", () -> Base64.getEncoder().encodeToString(key));
+        registry.add("demo.user-password", () -> PASSWORD);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -64,12 +78,21 @@ abstract class IntegrationTestSupport {
         }
     }
 
-    ResultActions postJson(String path, String body) throws Exception {
-        return mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    /** 로그인한 상태로 만든다. 실제 로그인 과정은 LoginIntegrationTest에서 따로 확인한다. */
+    RequestPostProcessor as(String username) {
+        return user(loginUserService.loadUserByUsername(username));
+    }
+
+    ResultActions getAs(String username, String path) throws Exception {
+        return mockMvc.perform(get(path).with(as(username)));
+    }
+
+    ResultActions postAs(String username, String path, String body) throws Exception {
+        return mockMvc.perform(post(path).with(as(username)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     ResultActions review(String claimNo, String action, String body) throws Exception {
-        return postJson("/api/v1/review/claims/" + claimNo + "/" + action, body);
+        return postAs(REVIEWER, "/api/v1/review/claims/" + claimNo + "/" + action, body);
     }
 
     ResultActions requestCreate(long policyId, String claimAmount) throws Exception {
@@ -78,6 +101,7 @@ abstract class IntegrationTestSupport {
 
     ResultActions requestCreate(String idempotencyKey, long policyId, String claimAmount) throws Exception {
         return mockMvc.perform(post("/api/v1/claims")
+                .with(as(CUSTOMER)).with(csrf())
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"policyId\": %d, \"claimAmount\": %s}".formatted(policyId, claimAmount)));
@@ -89,7 +113,7 @@ abstract class IntegrationTestSupport {
 
     String createClaimUnderReview(String claimAmount) throws Exception {
         String claimNo = createClaim(claimAmount);
-        review(claimNo, "start-review", "{\"actor\": \"REVIEWER-1\"}");
+        review(claimNo, "start-review", "{}");
         return claimNo;
     }
 

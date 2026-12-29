@@ -34,3 +34,6 @@ web/dist/
 *.p12
 *.jks
 tnsnames.ora
+
+# curl 로그인 쿠키 (README 예제)
+cookies.txt

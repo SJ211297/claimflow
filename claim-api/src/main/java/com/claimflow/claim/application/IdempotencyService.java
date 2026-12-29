@@ -17,7 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * 같은 키의 요청은 한 번만 실행하고, 이후에는 처음 결과를 그대로 돌려준다.
+ * 같은 고객이 같은 키로 보낸 요청은 한 번만 실행하고, 이후에는 처음 결과를 그대로 돌려준다.
  */
 @Service
 public class IdempotencyService {
@@ -41,20 +41,21 @@ public class IdempotencyService {
      * (PostgreSQL은 트랜잭션 전체가 중단되므로 ON CONFLICT DO NOTHING을 써야 한다.)
      */
     @Transactional
-    public <T> T execute(String key, String requestContent, Class<T> responseType, Supplier<T> action) {
+    public <T> T execute(Long customerId, String key, String requestContent, Class<T> responseType,
+                         Supplier<T> action) {
         String requestHash = sha256(requestContent);
         try {
-            idempotencyKeyMapper.insert(key, requestHash);
+            idempotencyKeyMapper.insert(customerId, key, requestHash);
         } catch (DuplicateKeyException e) {
-            return replay(key, requestHash, responseType);
+            return replay(customerId, key, requestHash, responseType);
         }
         T response = action.get();
-        idempotencyKeyMapper.saveResponse(key, toJson(response));
+        idempotencyKeyMapper.saveResponse(customerId, key, toJson(response));
         return response;
     }
 
-    private <T> T replay(String key, String requestHash, Class<T> responseType) {
-        IdempotencyRecord saved = idempotencyKeyMapper.findByKey(key);
+    private <T> T replay(Long customerId, String key, String requestHash, Class<T> responseType) {
+        IdempotencyRecord saved = idempotencyKeyMapper.findByKey(customerId, key);
         if (!saved.requestHash().equals(requestHash)) {
             throw new IdempotencyKeyReusedException();
         }

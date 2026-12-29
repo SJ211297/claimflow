@@ -17,7 +17,7 @@
 | 지급 정산 배치 | ✅ 완료 |
 | 외부 서류 연계 (Outbox) | ✅ 완료 |
 | 개인정보 암호화·마스킹 | ✅ 완료 |
-| 로그인·감사 로그 | ⬜ 예정 |
+| 로그인·감사 로그 | ✅ 완료 |
 | 심사자 화면 (React) | ⬜ 예정 |
 | AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
 
@@ -31,7 +31,7 @@
 
 JDK 21과 Docker가 필요합니다.
 
-1. `.env.example`을 `.env`로 복사하고 `DB_URL`, `DB_USER`, `DB_PASSWORD`, `PII_ENCRYPTION_KEY`를 채웁니다. `PII_ENCRYPTION_KEY`는 `openssl rand -base64 32`로 만든 값입니다. 로컬 Docker를 쓸 때의 `DB_URL`은 `jdbc:oracle:thin:@//localhost:1521/FREEPDB1`입니다.
+1. `.env.example`을 `.env`로 복사하고 `DB_URL`, `DB_USER`, `DB_PASSWORD`, `PII_ENCRYPTION_KEY`, `DEMO_USER_PASSWORD`를 채웁니다. `PII_ENCRYPTION_KEY`는 `openssl rand -base64 32`로 만든 값이고, `DEMO_USER_PASSWORD`는 데모 계정의 비밀번호로 직접 정합니다. 로컬 Docker를 쓸 때의 `DB_URL`은 `jdbc:oracle:thin:@//localhost:1521/FREEPDB1`입니다.
 
 2. DB와 API를 실행합니다. 테이블과 더미 계약은 Flyway가 만듭니다.
 
@@ -40,19 +40,27 @@ docker compose up -d --wait
 ./gradlew :claim-api:bootRun
 ```
 
-3. 청구를 접수합니다.
+3. 고객 계정으로 로그인합니다. 데모 계정은 고객 `customer1`, `customer2`, 심사자 `reviewer1`, `reviewer2`, 관리자 `admin1`입니다.
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/claims \
+curl -c cookies.txt http://localhost:8080/api/v1/auth/login \
+  -d "username=customer1" --data-urlencode "password=<DEMO_USER_PASSWORD>"
+```
+
+4. 응답의 `csrfToken`을 헤더에 넣어 청구를 접수합니다.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:8080/api/v1/claims \
+  -H "X-CSRF-TOKEN: <csrfToken>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: demo-0001" \
   -d '{"policyId": 1, "claimAmount": 500000}'
 ```
 
-4. 접수 응답의 `claimNo`로 청구를 조회합니다. 고객 정보는 `900230-1******`처럼 가려져 나옵니다.
+5. 접수 응답의 `claimNo`로 청구를 조회합니다. 고객 정보는 `900230-1******`처럼 가려져 나옵니다.
 
 ```bash
-curl http://localhost:8080/api/v1/claims/{claimNo}
+curl -b cookies.txt http://localhost:8080/api/v1/claims/<claimNo>
 ```
 
 ### 지급 정산 배치

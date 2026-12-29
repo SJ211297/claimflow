@@ -27,6 +27,8 @@ import com.claimflow.claim.outbox.HospitalDocumentOutbox;
 
 class ClaimServiceTest {
 
+    private static final long CUSTOMER_ID = 10L;
+
     private final ClaimRepository claimRepository = mock(ClaimRepository.class);
     private final ClaimStatusHistoryMapper historyMapper = mock(ClaimStatusHistoryMapper.class);
     private final PolicyMapper policyMapper = mock(PolicyMapper.class);
@@ -40,7 +42,7 @@ class ClaimServiceTest {
         when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
         when(claimNoGenerator.next()).thenReturn("CL-TEST-000001");
 
-        Claim claim = claimService.createClaim(1L, BigDecimal.valueOf(500_000));
+        Claim claim = claimService.createClaim(CUSTOMER_ID, 1L, BigDecimal.valueOf(500_000));
 
         assertThat(claim.getClaimNo()).isEqualTo("CL-TEST-000001");
         verify(claimRepository, times(1)).save(claim);
@@ -52,7 +54,7 @@ class ClaimServiceTest {
     void 없는_계약으로_접수하면_예외를_던지고_아무것도_저장하지_않는다() {
         when(policyMapper.findById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> claimService.createClaim(999L, BigDecimal.valueOf(500_000)))
+        assertThatThrownBy(() -> claimService.createClaim(CUSTOMER_ID, 999L, BigDecimal.valueOf(500_000)))
                 .isInstanceOf(PolicyNotFoundException.class);
 
         verify(claimRepository, never()).save(any());
@@ -64,7 +66,7 @@ class ClaimServiceTest {
     void 해지된_계약으로_접수하면_예외를_던지고_아무것도_저장하지_않는다() {
         when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("TERMINATED")));
 
-        assertThatThrownBy(() -> claimService.createClaim(1L, BigDecimal.valueOf(500_000)))
+        assertThatThrownBy(() -> claimService.createClaim(CUSTOMER_ID, 1L, BigDecimal.valueOf(500_000)))
                 .isInstanceOf(PolicyNotActiveException.class);
 
         verify(claimRepository, never()).save(any());
@@ -72,7 +74,17 @@ class ClaimServiceTest {
         verify(hospitalDocumentOutbox, never()).requestDiagnosis(any());
     }
 
+    @Test
+    void 남의_계약으로_접수하면_없는_계약과_똑같이_거절한다() {
+        when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
+
+        assertThatThrownBy(() -> claimService.createClaim(99L, 1L, BigDecimal.valueOf(500_000)))
+                .isInstanceOf(PolicyNotFoundException.class);
+
+        verify(claimRepository, never()).save(any());
+    }
+
     private static Policy policy(String status) {
-        return new Policy(1L, status, BigDecimal.valueOf(50_000_000));
+        return new Policy(1L, CUSTOMER_ID, status, BigDecimal.valueOf(50_000_000));
     }
 }

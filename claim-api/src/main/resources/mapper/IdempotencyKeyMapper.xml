@@ -10,20 +10,20 @@
     </resultMap>
 
     <insert id="insert">
-        INSERT INTO idempotency_key (idem_key, request_hash)
-        VALUES (#{key}, #{requestHash})
+        INSERT INTO idempotency_key (customer_id, idem_key, request_hash)
+        VALUES (#{customerId}, #{key}, #{requestHash})
     </insert>
 
     <update id="saveResponse">
         UPDATE idempotency_key
         SET response_body = #{responseBody, jdbcType=CLOB}
-        WHERE idem_key = #{key}
+        WHERE customer_id = #{customerId} AND idem_key = #{key}
     </update>
 
     <select id="findByKey" resultMap="recordResultMap">
         SELECT request_hash, response_body
         FROM idempotency_key
-        WHERE idem_key = #{key}
+        WHERE customer_id = #{customerId} AND idem_key = #{key}
     </select>
 
 </mapper>
