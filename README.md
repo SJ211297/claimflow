@@ -15,7 +15,7 @@
 | 청구 접수·심사 API | ✅ 완료 |
 | CI (GitHub Actions) | ✅ 완료 |
 | 지급 정산 배치 | ✅ 완료 |
-| 외부 서류 연계 (Outbox) | ⬜ 예정 |
+| 외부 서류 연계 (Outbox) | ✅ 완료 |
 | 마스킹·감사 로그 공통 모듈 | ⬜ 예정 |
 | 심사자 화면 (React) | ⬜ 예정 |
 | AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
@@ -54,6 +54,21 @@ curl -X POST http://localhost:8080/api/v1/claims \
 
 ```bash
 ./gradlew :claim-batch:bootRun "--args=--job=paymentSettlement settlementDate=2026-12-29"
+```
+
+### 외부 병원 서류 연계
+
+청구를 접수하면 병원에 진단서를 요청합니다. 가상 병원 서버와 워커를 각각 다른 터미널에서 실행합니다. 병원을 끈 채 접수해도 요청은 남아 있다가, 병원이 켜지면 자동으로 처리됩니다.
+
+```bash
+./gradlew :mock-hospital:bootRun
+./gradlew :claim-batch:bootRun "--args=--spring.profiles.active=worker"
+```
+
+워커가 재시도를 포기한 요청과 누락된 요청은 Reconcile 배치가 찾아 복구합니다.
+
+```bash
+./gradlew :claim-batch:bootRun "--args=--job=reconcileOutbox"
 ```
 
 ### 테스트

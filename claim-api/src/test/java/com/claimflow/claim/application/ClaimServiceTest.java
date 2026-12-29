@@ -22,6 +22,7 @@ import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
+import com.claimflow.claim.outbox.HospitalDocumentOutbox;
 
 class ClaimServiceTest {
 

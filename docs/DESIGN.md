@@ -163,7 +163,7 @@ erDiagram
 | claim_document | id, claim_id, doc_type, source(HOSPITAL/CUSTOMER), received_at |
 | claim_status_history | id, claim_id, from_status, to_status, actor, reason, changed_at |
 | payment | id, claim_id, amount, paid_at, batch_job_id |
-| outbox_event | id, request_id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at, last_error, version, created_at, processed_at |
+| outbox_event | id, request_id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at, last_error, failure_type(EXHAUSTED/REJECTED), reconcile_count, version, created_at, processed_at |
 | idempotency_key | idem_key, request_hash, response_body, created_at |
 | audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, masked_detail, created_at |
 
@@ -201,7 +201,10 @@ sequenceDiagram
 3. **타임아웃은 "실패"가 아니라 "결과 모름"**: 병원 쪽에서는 이미 처리됐을 수 있습니다. 그래서 재시도할 때 같은 요청 ID를 보내 중복 처리를 막습니다. 요청 자체가 잘못된 오류(4xx)는 다시 보내도 같으므로 재시도하지 않고 `FAILED`로 남깁니다.
 4. **호출 중에는 트랜잭션을 열지 않음**: 워커는 이벤트의 `next_retry_at`을 미뤄 잠시 맡은 뒤 병원을 호출합니다. 워커가 죽으면 그 시각이 지난 뒤 다른 워커가 이어받고, 늦게 돌아온 워커의 결과는 `version`이 달라 저장되지 않습니다.
 5. **늦게 온 서류**: 심사 중(`UNDER_REVIEW`)에 도착한 병원 서류는 저장합니다. 승인·부지급·지급이 끝난 청구라면 저장하지 않고 이벤트만 완료합니다.
-6. **Reconcile 배치**: 일정 시간이 지나도 완료되지 않은 이벤트와 서류 없이 멈춘 청구를 주기적으로 찾아 다시 처리하거나 운영자에게 알립니다.
+6. **Reconcile 배치**: 심사가 끝나지 않은 청구만 대상으로, 스스로 풀리지 않는 건을 찾아 맞춥니다.
+   - 일시적인 장애로 재시도를 다 쓴 이벤트(`EXHAUSTED`)는 되살립니다. 끝없이 반복하지 않도록 3번까지만 합니다.
+   - 접수한 지 30분이 지났는데 요청 기록이 없는 청구에는 요청을 새로 만듭니다.
+   - 요청이 잘못돼 거절된 이벤트(`REJECTED`), 3번 되살려도 실패한 이벤트, 밀려 있는 이벤트는 경고 로그로 알립니다.
 
 > 실무에서 콜백 유실과 외부 연계 불일치를 겪으며 회고로 남겼던 "주기적으로 실제 상태를 확인해 맞추는 장치"를 직접 구현한 부분입니다.
 
@@ -297,6 +300,9 @@ docker compose up -d
 # Outbox 워커 실행 (계속 켜져 있음, 별도 터미널에서)
 ./gradlew :claim-batch:bootRun --args='--spring.profiles.active=worker'
 
+# Reconcile 배치 실행
+./gradlew :claim-batch:bootRun --args='--job=reconcileOutbox'
+
 # 3. 더미 데이터 생성 (청구 50만 건, 로컬 DB에서만 실행됨)
 ./gradlew :claim-batch:bootRun --args='--job=generateDummyData count=500000'
 
@@ -358,7 +364,7 @@ cd web && npm install && npm run dev
 - [x] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
 - [x] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
 - [x] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
-- [ ] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
+- [x] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
 - [ ] **5단계**: 마스킹·감사 로그 공통 모듈, React 심사자 화면
 - [ ] **6단계**: AI 에이전트용 MCP 조회 서버
 

@@ -1,9 +1,12 @@
 package com.claimflow.claim.infrastructure.persistence;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+
+import com.claimflow.claim.domain.ClaimStatus;
 
 @Mapper
 public interface ClaimMapper {
@@ -19,6 +22,10 @@ public interface ClaimMapper {
 
     List<ClaimEntity> findByStatusAfterId(@Param("status") String status, @Param("afterId") long afterId,
                                           @Param("limit") int limit);
+
+    List<ClaimEntity> findWithoutHospitalRequest(@Param("statuses") List<ClaimStatus> statuses,
+                                                 @Param("createdBefore") LocalDateTime createdBefore,
+                                                 @Param("eventType") String eventType, @Param("limit") int limit);
 
     /**
      * status/approvedAmount/version을 갱신한다. WHERE id = ? AND version = expectedVersion 조건 때문에

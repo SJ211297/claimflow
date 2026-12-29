@@ -1,5 +1,6 @@
 package com.claimflow.claim.infrastructure.persistence;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimRepository;
 import com.claimflow.claim.domain.ClaimStatus;
+import com.claimflow.claim.outbox.OutboxEvent;
 
 @Repository
 public class ClaimRepositoryImpl implements ClaimRepository {
@@ -42,6 +44,12 @@ public class ClaimRepositoryImpl implements ClaimRepository {
     @Override
     public List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit) {
         return claimMapper.findByStatusAfterId(status.name(), afterId, limit).stream().map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<Claim> findWithoutHospitalRequest(LocalDateTime createdBefore, int limit) {
+        return claimMapper.findWithoutHospitalRequest(ClaimStatus.beforeDecision(), createdBefore,
+                OutboxEvent.HOSPITAL_DOCUMENT_REQUESTED, limit).stream().map(this::toDomain).toList();
     }
 
     @Override

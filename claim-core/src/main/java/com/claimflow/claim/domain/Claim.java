@@ -137,11 +137,10 @@ public class Claim {
      * 심사가 이미 끝난 청구에는 필요 없으므로 빈 값을 돌려준다. 병원 잘못이 아니므로 예외로 다루지 않는다.
      */
     public Optional<ClaimDocument> receiveHospitalDocument(DocumentType docType) {
-        return switch (status) {
-            case RECEIVED, DOC_REQUESTED, UNDER_REVIEW ->
-                    Optional.of(new ClaimDocument(id, docType, DocumentSource.HOSPITAL, LocalDateTime.now()));
-            case APPROVED, REJECTED, PAID -> Optional.empty();
-        };
+        if (!status.isBeforeDecision()) {
+            return Optional.empty();
+        }
+        return Optional.of(new ClaimDocument(id, docType, DocumentSource.HOSPITAL, LocalDateTime.now()));
     }
 
     private void ensureCanTransitionTo(ClaimStatus to) {

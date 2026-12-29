@@ -144,6 +144,7 @@ class OutboxWorkerIntegrationTest {
         }
 
         assertThat(event("CL-1").status()).isEqualTo("FAILED");
+        assertThat(event("CL-1").failureType()).isEqualTo("EXHAUSTED");
         assertThat(event("CL-1").retryCount()).isEqualTo(3);
         assertThat(requestIds).hasSize(3);
     }
@@ -158,6 +159,7 @@ class OutboxWorkerIntegrationTest {
         worker.poll();
 
         assertThat(event("CL-BAD").status()).isEqualTo("FAILED");
+        assertThat(event("CL-BAD").failureType()).isEqualTo("REJECTED");
         assertThat(event("CL-GOOD").status()).isEqualTo("DONE");
     }
 
@@ -223,7 +225,7 @@ class OutboxWorkerIntegrationTest {
 
     private EventRow event(String claimNo) {
         return jdbcClient.sql("""
-                        SELECT e.status, e.retry_count, e.last_error
+                        SELECT e.status, e.failure_type, e.retry_count, e.last_error
                         FROM outbox_event e JOIN claim c ON c.id = e.aggregate_id WHERE c.claim_no = :claimNo
                         """)
                 .param("claimNo", claimNo).query(EventRow.class).single();
@@ -234,6 +236,6 @@ class OutboxWorkerIntegrationTest {
                 .query(Integer.class).single();
     }
 
-    record EventRow(String status, int retryCount, String lastError) {
+    record EventRow(String status, String failureType, int retryCount, String lastError) {
     }
 }
