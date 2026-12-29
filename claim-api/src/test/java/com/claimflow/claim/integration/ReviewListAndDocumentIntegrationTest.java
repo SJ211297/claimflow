@@ -3,7 +3,6 @@ package com.claimflow.claim.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,7 +31,7 @@ class ReviewListAndDocumentIntegrationTest extends IntegrationTestSupport {
         List<String> found = new ArrayList<>();
         boolean hasNext = true;
         for (int page = 0; hasNext; page++) {
-            String json = mockMvc.perform(get(REVIEW_CLAIMS + "?status=UNDER_REVIEW&size=2&page=" + page))
+            String json = getAs(REVIEWER, REVIEW_CLAIMS + "?status=UNDER_REVIEW&size=2&page=" + page)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items[*].status", everyItem(is("UNDER_REVIEW"))))
                     .andReturn().getResponse().getContentAsString();
@@ -48,7 +47,7 @@ class ReviewListAndDocumentIntegrationTest extends IntegrationTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"status=UNKNOWN", "page=-1", "size=0", "size=101"})
     void 잘못된_목록_조건은_400이다(String query) throws Exception {
-        mockMvc.perform(get(REVIEW_CLAIMS + "?" + query))
+        getAs(REVIEWER, REVIEW_CLAIMS + "?" + query)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -56,14 +55,14 @@ class ReviewListAndDocumentIntegrationTest extends IntegrationTestSupport {
     @Test
     void 보완_서류를_제출하면_기록만_되고_상태는_그대로다() throws Exception {
         String claimNo = createClaim("500000");
-        review(claimNo, "request-documents", "{\"actor\": \"REVIEWER-1\", \"reason\": \"진단서 누락\"}");
+        review(claimNo, "request-documents", "{\"reason\": \"진단서 누락\"}");
 
         submit(claimNo, "DIAGNOSIS")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.docType").value("DIAGNOSIS"))
                 .andExpect(jsonPath("$.data.source").value("CUSTOMER"));
 
-        mockMvc.perform(get("/api/v1/claims/" + claimNo))
+        getAs(CUSTOMER, "/api/v1/claims/" + claimNo)
                 .andExpect(jsonPath("$.data.status").value("DOC_REQUESTED"));
         assertThat(documentCount(claimNo)).isEqualTo(1);
     }
@@ -87,7 +86,7 @@ class ReviewListAndDocumentIntegrationTest extends IntegrationTestSupport {
 
     private ResultActions submit(String claimNo, String docType)
             throws Exception {
-        return postJson("/api/v1/claims/" + claimNo + "/documents", "{\"docType\": \"" + docType + "\"}");
+        return postAs(CUSTOMER, "/api/v1/claims/" + claimNo + "/documents", "{\"docType\": \"" + docType + "\"}");
     }
 
     private int documentCount(String claimNo) {

@@ -1,7 +1,6 @@
 package com.claimflow.claim.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,13 +19,13 @@ class ClaimFlowIntegrationTest extends IntegrationTestSupport {
     @Test
     void 접수부터_승인까지_상태와_이력이_DB에_저장된다() throws Exception {
         String claimNo = createClaim("500000");
-        review(claimNo, "request-documents", "{\"actor\": \"REVIEWER-1\", \"reason\": \"진단서 누락\"}")
+        review(claimNo, "request-documents", "{\"reason\": \"진단서 누락\"}")
                 .andExpect(status().isOk());
-        review(claimNo, "start-review", "{\"actor\": \"REVIEWER-1\"}").andExpect(status().isOk());
-        review(claimNo, "approve", "{\"actor\": \"REVIEWER-1\", \"approvedAmount\": 450000}")
+        review(claimNo, "start-review", "{}").andExpect(status().isOk());
+        review(claimNo, "approve", "{\"approvedAmount\": 450000}")
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/claims/" + claimNo))
+        getAs(CUSTOMER, "/api/v1/claims/" + claimNo)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.approvedAmount").value(450000));
@@ -43,9 +42,9 @@ class ClaimFlowIntegrationTest extends IntegrationTestSupport {
     @Test
     void 승인된_청구를_부지급하면_409이고_이력이_남지_않는다() throws Exception {
         String claimNo = createClaimUnderReview("500000");
-        review(claimNo, "approve", "{\"actor\": \"REVIEWER-1\", \"approvedAmount\": 450000}");
+        review(claimNo, "approve", "{\"approvedAmount\": 450000}");
 
-        review(claimNo, "reject", "{\"actor\": \"REVIEWER-2\", \"reason\": \"번복\"}")
+        review(claimNo, "reject", "{\"reason\": \"번복\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("INVALID_STATUS_TRANSITION"));
 
@@ -59,7 +58,7 @@ class ClaimFlowIntegrationTest extends IntegrationTestSupport {
         CyclicBarrier barrier = new CyclicBarrier(2);
         Callable<Integer> approve = () -> {
             barrier.await();
-            return review(claimNo, "approve", "{\"actor\": \"REVIEWER\", \"approvedAmount\": 1000}")
+            return review(claimNo, "approve", "{\"approvedAmount\": 1000}")
                     .andReturn().getResponse().getStatus();
         };
 

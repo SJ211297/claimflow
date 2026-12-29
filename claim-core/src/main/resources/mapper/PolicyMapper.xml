@@ -6,13 +6,14 @@
     <resultMap id="policyResultMap" type="com.claimflow.claim.domain.Policy">
         <constructor>
             <idArg name="id" column="id" javaType="java.lang.Long"/>
+            <arg name="customerId" column="customer_id" javaType="java.lang.Long"/>
             <arg name="status" column="status" javaType="java.lang.String"/>
             <arg name="coverageAmount" column="coverage_amount" javaType="java.math.BigDecimal"/>
         </constructor>
     </resultMap>
 
     <select id="findById" resultMap="policyResultMap">
-        SELECT id, status, coverage_amount
+        SELECT id, customer_id, status, coverage_amount
         FROM policy
         WHERE id = #{policyId}
     </select>

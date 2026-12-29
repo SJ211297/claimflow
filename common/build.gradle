@@ -1,9 +1,13 @@
-// 여러 앱이 함께 쓰는 공통 기능: 응답 형식, 개인정보 마스킹(JSON, 로그), 암호화.
+// 여러 앱이 함께 쓰는 공통 기능: 응답 형식, 개인정보 마스킹(JSON, 로그), 암호화, 감사 로그.
 dependencies {
     // @Masked가 JSON으로 바뀔 때 동작한다.
     implementation 'com.fasterxml.jackson.core:jackson-databind'
     // 로그 마스킹 레이아웃이 Logback을 확장한다.
     implementation 'ch.qos.logback:logback-classic'
+
+    // 감사 로그: @Audited 메서드를 감싸고(AOP) DB에 저장한다.
+    implementation 'org.springframework.boot:spring-boot-starter-aop'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }

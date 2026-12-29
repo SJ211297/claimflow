@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.common.audit.persistence.AuditLogMapper">
+
+    <resultMap id="auditLogResultMap" type="com.claimflow.common.audit.AuditLog">
+        <constructor>
+            <idArg name="id" column="id" javaType="java.lang.Long"/>
+            <arg name="actor" column="actor" javaType="java.lang.String"/>
+            <arg name="channel" column="channel" javaType="com.claimflow.common.audit.AuditChannel"/>
+            <arg name="action" column="action" javaType="java.lang.String"/>
+            <arg name="target" column="target" javaType="java.lang.String"/>
+            <arg name="result" column="result" javaType="com.claimflow.common.audit.AuditResult"/>
+            <arg name="maskedDetail" column="masked_detail" javaType="java.lang.String"/>
+            <arg name="createdAt" column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO audit_log (actor, channel, action, target, result, masked_detail, created_at)
+        VALUES (#{actor}, #{channel}, #{action}, #{target}, #{result}, #{maskedDetail}, #{createdAt})
+    </insert>
+
+    <select id="findBefore" resultMap="auditLogResultMap">
+        SELECT id, actor, channel, action, target, result, masked_detail, created_at
+        FROM audit_log
+        <if test="beforeId != null">WHERE id &lt; #{beforeId}</if>
+        ORDER BY id DESC
+        FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
+</mapper>

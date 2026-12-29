@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.UserAccountMapper">
+
+    <resultMap id="userAccountResultMap" type="com.claimflow.claim.infrastructure.persistence.UserAccount">
+        <constructor>
+            <arg name="username" column="username" javaType="java.lang.String"/>
+            <arg name="passwordHash" column="password_hash" javaType="java.lang.String"/>
+            <arg name="role" column="role" javaType="com.claimflow.claim.security.UserRole"/>
+            <arg name="customerId" column="customer_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByUsername" resultMap="userAccountResultMap">
+        SELECT username, password_hash, role, customer_id
+        FROM user_account
+        WHERE username = #{username}
+    </select>
+
+    <select id="findUsernamesWithoutPassword" resultType="string">
+        SELECT username FROM user_account WHERE password_hash IS NULL ORDER BY id
+    </select>
+
+    <update id="fillPasswordIfAbsent">
+        UPDATE user_account
+        SET password_hash = #{passwordHash}
+        WHERE username = #{username} AND password_hash IS NULL
+    </update>
+
+</mapper>

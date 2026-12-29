@@ -3,7 +3,6 @@ package com.claimflow.claim.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,7 +28,7 @@ class CustomerPrivacyIntegrationTest extends IntegrationTestSupport {
     void 청구_상세의_고객_정보는_가려져_나온다() throws Exception {
         String claimNo = createClaim("500000");
 
-        mockMvc.perform(get("/api/v1/claims/" + claimNo))
+        getAs(CUSTOMER, "/api/v1/claims/" + claimNo)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.claimNo").value(claimNo))
                 .andExpect(jsonPath("$.data.customer.name").value("김*상"))

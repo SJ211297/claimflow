@@ -25,6 +25,8 @@ import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
 import com.claimflow.claim.infrastructure.persistence.CustomerRepository;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
 import com.claimflow.claim.outbox.HospitalDocumentOutbox;
+import com.claimflow.common.audit.AuditTarget;
+import com.claimflow.common.audit.Audited;
 
 @Service
 public class ClaimService {
@@ -54,10 +56,15 @@ public class ClaimService {
     }
 
     @Transactional
-    public Claim createClaim(Long policyId, BigDecimal claimAmount) {
+    public Claim createClaim(Long customerId, Long policyId, BigDecimal claimAmount) {
         // FK 위반을 500으로 흘리지 않고, 호출자가 원인을 알 수 있게 먼저 확인한다. FK 제약은 최종 안전장치로 남는다.
         // 청구 금액이 보장 한도를 넘어도 접수한다. 한도까지는 지급받을 수 있어야 하므로 승인할 때 제한한다.
-        if (!loadPolicyOrThrow(policyId).isActive()) {
+        Policy policy = loadPolicyOrThrow(policyId);
+        // 남의 계약은 권한 오류가 아니라 없는 계약으로 답한다. 번호를 바꿔 가며 무엇이 있는지 알아낼 수 없게 하기 위함이다.
+        if (!policy.isOwnedBy(customerId)) {
+            throw new PolicyNotFoundException(policyId);
+        }
+        if (!policy.isActive()) {
             throw new PolicyNotActiveException(policyId);
         }
         Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
@@ -67,9 +74,21 @@ public class ClaimService {
         return claim;
     }
 
+    /** 고객이 본인 청구를 조회한다. */
+    @Audited(action = "VIEW_OWN_CLAIM")
     @Transactional(readOnly = true)
-    public ClaimDetail getClaimDetail(String claimNo) {
-        Claim claim = loadOrThrow(claimNo);
+    public ClaimDetail getOwnClaimDetail(Long customerId, @AuditTarget String claimNo) {
+        return detailOf(loadOwnOrThrow(customerId, claimNo));
+    }
+
+    /** 심사자가 청구를 조회한다. 고객 정보가 함께 나가므로 누가 봤는지 남긴다. */
+    @Audited(action = "VIEW_CLAIM")
+    @Transactional(readOnly = true)
+    public ClaimDetail getClaimDetail(@AuditTarget String claimNo) {
+        return detailOf(loadOrThrow(claimNo));
+    }
+
+    private ClaimDetail detailOf(Claim claim) {
         // 계약에는 고객이 반드시 있다(NOT NULL, FK). 없다면 데이터가 깨진 것이므로 500이 맞다.
         return new ClaimDetail(claim, customerRepository.findByPolicyId(claim.getPolicyId()).orElseThrow());
     }
@@ -81,30 +100,34 @@ public class ClaimService {
     }
 
     @Transactional
-    public ClaimDocument submitDocument(String claimNo, DocumentType docType) {
-        ClaimDocument document = loadOrThrow(claimNo).submitDocument(docType, DocumentSource.CUSTOMER);
+    public ClaimDocument submitDocument(Long customerId, String claimNo, DocumentType docType) {
+        ClaimDocument document = loadOwnOrThrow(customerId, claimNo).submitDocument(docType, DocumentSource.CUSTOMER);
         claimDocumentMapper.insert(document);
         return document;
     }
 
+    @Audited(action = "REQUEST_DOCUMENTS")
     @Transactional
-    public Claim requestDocuments(String claimNo, String actor, String reason) {
+    public Claim requestDocuments(@AuditTarget String claimNo, String actor, String reason) {
         return applyTransition(claimNo, claim -> claim.requestDocuments(actor, reason));
     }
 
+    @Audited(action = "START_REVIEW")
     @Transactional
-    public Claim startReview(String claimNo, String actor) {
+    public Claim startReview(@AuditTarget String claimNo, String actor) {
         return applyTransition(claimNo, claim -> claim.startReview(actor));
     }
 
+    @Audited(action = "APPROVE_CLAIM")
     @Transactional
-    public Claim approve(String claimNo, String actor, BigDecimal approvedAmount) {
+    public Claim approve(@AuditTarget String claimNo, String actor, BigDecimal approvedAmount) {
         return applyTransition(claimNo, claim -> claim.approve(
                 actor, approvedAmount, loadPolicyOrThrow(claim.getPolicyId()).coverageAmount()));
     }
 
+    @Audited(action = "REJECT_CLAIM")
     @Transactional
-    public Claim reject(String claimNo, String actor, String reason) {
+    public Claim reject(@AuditTarget String claimNo, String actor, String reason) {
         return applyTransition(claimNo, claim -> claim.reject(actor, reason));
     }
 
@@ -128,6 +151,15 @@ public class ClaimService {
 
     private Policy loadPolicyOrThrow(Long policyId) {
         return policyMapper.findById(policyId).orElseThrow(() -> new PolicyNotFoundException(policyId));
+    }
+
+    /** 청구 번호는 차례대로 늘어나 추측하기 쉽다. 남의 청구도 없는 청구와 똑같이 답한다. */
+    private Claim loadOwnOrThrow(Long customerId, String claimNo) {
+        Claim claim = loadOrThrow(claimNo);
+        if (!loadPolicyOrThrow(claim.getPolicyId()).isOwnedBy(customerId)) {
+            throw new ClaimNotFoundException(claimNo);
+        }
+        return claim;
     }
 
     private Claim loadOrThrow(String claimNo) {
