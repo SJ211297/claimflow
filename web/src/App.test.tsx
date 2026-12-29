@@ -1,0 +1,189 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from './App';
+import { AuthProvider } from './auth';
+import type { ReviewDetail } from './claim';
+
+const CLAIM_NO = 'CL-20261229-000001';
+const LIST = '/api/v1/review/claims?status=UNDER_REVIEW&page=0';
+const DETAIL = `/api/v1/review/claims/${CLAIM_NO}`;
+const REVIEWER = { username: 'reviewer1', role: 'REVIEWER', csrfToken: 'token-1' };
+
+const underReview: ReviewDetail = {
+  claimNo: CLAIM_NO,
+  status: 'UNDER_REVIEW',
+  claimAmount: 500000,
+  approvedAmount: null,
+  createdAt: '2026-12-29T16:41:23.19',
+  customer: { name: '김*상', rrn: '900230-1******', phone: '010-****-0001' },
+  approvalLimit: 500000,
+  nextStatuses: ['DOC_REQUESTED', 'APPROVED', 'REJECTED'],
+  documents: [{ docType: 'DIAGNOSIS', source: 'HOSPITAL', receivedAt: '2026-12-29T16:42:00' }],
+  history: [{ toStatus: 'UNDER_REVIEW', actor: 'reviewer1', reason: null, changedAt: '2026-12-29T16:43:00' }],
+};
+const approved: ReviewDetail = { ...underReview, status: 'APPROVED', approvedAmount: 450000, nextStatuses: ['PAID'] };
+
+type Reply = [status: number, body: unknown];
+const ok = (data: unknown): Reply => [200, { success: true, data, error: null }];
+const fail = (status: number, message: string): Reply => [status, { success: false, data: null, error: { code: 'X', message } }];
+
+/** 주소마다 돌려줄 응답을 순서대로 정한다. 마지막 응답은 계속 쓴다. */
+function mockServer(replies: Record<string, Reply[]>) {
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    const queue = replies[url];
+    if (!queue) {
+      throw new Error(`예상하지 못한 요청: ${url}`);
+    }
+    const [status, body] = queue.length > 1 ? queue.shift()! : queue[0];
+    return new Response(JSON.stringify(body), { status });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function open(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+  return userEvent.setup();
+}
+
+afterEach(cleanup);
+
+describe('로그인', () => {
+  it('실패하면 이유를 보여 주고, 성공하면 목록에서 상세로 들어갈 수 있다', async () => {
+    mockServer({
+      '/api/v1/auth/me': [fail(401, '로그인이 필요합니다.')],
+      '/api/v1/auth/login': [fail(401, '아이디 또는 비밀번호가 올바르지 않습니다.'), ok(REVIEWER)],
+      [LIST]: [ok({ items: [underReview], page: 0, hasNext: false })],
+      [DETAIL]: [ok(underReview)],
+    });
+    const user = open('/');
+
+    await user.type(await screen.findByLabelText('아이디'), 'reviewer1');
+    await user.type(screen.getByLabelText('비밀번호'), 'pw');
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('올바르지 않습니다');
+
+    await user.click(screen.getByRole('button', { name: '로그인' }));
+    await user.click(await screen.findByRole('link', { name: CLAIM_NO }));
+
+    expect(await screen.findByText('900230-1******')).toBeTruthy();
+    expect(screen.getByText('진단서')).toBeTruthy();
+  });
+
+  it('심사자가 아니면 안내만 보여 주고 청구를 조회하지 않는다', async () => {
+    const fetchMock = mockServer({ '/api/v1/auth/me': [ok({ ...REVIEWER, role: 'CUSTOMER' })] });
+    open('/');
+
+    expect(await screen.findByText('심사자 계정이 필요합니다')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('보는 중에 세션이 끝나면 로그인 화면으로 돌아간다', async () => {
+    mockServer({ '/api/v1/auth/me': [ok(REVIEWER)], [LIST]: [fail(401, '로그인이 필요합니다.')] });
+    open('/');
+
+    expect(await screen.findByLabelText('비밀번호')).toBeTruthy();
+  });
+});
+
+describe('청구번호로 찾기', () => {
+  it('형식이 틀리면 알려 주고, 맞으면 상세로 이동한다', async () => {
+    mockServer({
+      '/api/v1/auth/me': [ok(REVIEWER)],
+      [LIST]: [ok({ items: [], page: 0, hasNext: false })],
+      [DETAIL]: [ok(underReview)],
+    });
+    const user = open('/');
+
+    const input = await screen.findByLabelText('청구번호로 찾기');
+    await user.type(input, '000001{Enter}');
+    expect(screen.getByRole('alert').textContent).toContain('형식으로 입력');
+
+    await user.clear(input);
+    await user.type(input, ` ${CLAIM_NO.toLowerCase()} {Enter}`);
+    expect(await screen.findByRole('heading', { name: CLAIM_NO })).toBeTruthy();
+  });
+
+  it('없는 청구면 이유를 보여 준다', async () => {
+    mockServer({ '/api/v1/auth/me': [ok(REVIEWER)], [DETAIL]: [fail(404, '청구를 찾을 수 없습니다')] });
+    open(`/claims/${CLAIM_NO}`);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('청구를 찾을 수 없습니다');
+  });
+});
+
+describe('심사 처리', () => {
+  it('한도를 넘는 금액은 보내지 않고, 올바른 금액은 CSRF 토큰과 함께 보낸다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(REVIEWER)],
+      [DETAIL]: [ok(underReview), ok(approved)],
+      [`${DETAIL}/approve`]: [ok(approved)],
+    });
+    const user = open(`/claims/${CLAIM_NO}`);
+
+    await user.click(await screen.findByLabelText('승인'));
+    const amount = screen.getByLabelText('승인 금액(원)');
+    await user.type(amount, '500001');
+    await user.click(screen.getByRole('button', { name: '500,001원 승인' }));
+    expect(screen.getByRole('alert').textContent).toBe('최대 500,000원까지 승인할 수 있습니다.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await user.clear(amount);
+    await user.type(amount, '450000');
+    await user.click(screen.getByRole('button', { name: '450,000원 승인' }));
+
+    expect(await screen.findByText('승인했습니다.')).toBeTruthy();
+    expect(await screen.findByText('승인이 끝났습니다. 다음 정산 때 지급됩니다.')).toBeTruthy();
+    const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith('/approve'))!;
+    expect(init!.body).toBe('{"approvedAmount":450000}');
+    expect((init!.headers as Record<string, string>)['X-CSRF-TOKEN']).toBe('token-1');
+  });
+
+  it('부지급은 사유가 있어야 보낼 수 있다', async () => {
+    const fetchMock = mockServer({ '/api/v1/auth/me': [ok(REVIEWER)], [DETAIL]: [ok(underReview)] });
+    const user = open(`/claims/${CLAIM_NO}`);
+
+    await user.click(await screen.findByLabelText('부지급'));
+    await user.type(screen.getByLabelText('부지급 사유'), '   ');
+    await user.click(screen.getByRole('button', { name: '부지급' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('사유를 입력해 주세요.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('다른 심사자가 먼저 처리했으면 알려 주고 바뀐 내용을 다시 불러온다', async () => {
+    mockServer({
+      '/api/v1/auth/me': [ok(REVIEWER)],
+      [DETAIL]: [ok(underReview), ok(approved)],
+      [`${DETAIL}/reject`]: [fail(409, '버전 충돌')],
+    });
+    const user = open(`/claims/${CLAIM_NO}`);
+
+    await user.click(await screen.findByLabelText('부지급'));
+    await user.type(screen.getByLabelText('부지급 사유'), '보장 제외');
+    await user.click(screen.getByRole('button', { name: '부지급' }));
+
+    expect(await screen.findByText(/다른 심사자가 먼저 처리한 청구입니다/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByLabelText('부지급')).toBeNull());
+  });
+
+  it('서버가 허용하지 않은 처리는 버튼을 보여 주지 않는다', async () => {
+    mockServer({
+      '/api/v1/auth/me': [ok(REVIEWER)],
+      [DETAIL]: [ok({ ...underReview, status: 'DOC_REQUESTED', nextStatuses: ['UNDER_REVIEW'] })],
+    });
+    open(`/claims/${CLAIM_NO}`);
+
+    expect(await screen.findByRole('button', { name: '심사 시작' })).toBeTruthy();
+    expect(screen.queryByLabelText('승인')).toBeNull();
+  });
+});

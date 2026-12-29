@@ -1,0 +1,45 @@
+/* ClaimFlow 디자인 토큰. web/src/styles/tokens.css 등에 두고 전역으로 import한다. */
+:root {
+  /* 기본 */
+  --ink: #10263b;
+  --ink-muted: #4c6276;
+  --primary: #0f5e96;
+  --primary-hover: #0a4470;
+  --sky: #cfe3f5;
+  --ground: #f4f8fc;
+  --surface: #ffffff;
+  --line: #d5e1ec;
+  --line-row: #e4ecf4;
+  --field-border: #7f96aa;
+
+  /* 의미 */
+  --warn: #f2b632;
+  --approve: #17694a;
+  --reject: #a33b25;
+
+  /* 상태 배지: ClaimStatus enum과 1:1 */
+  --st-received-bg: #e9eef3;       --st-received-fg: #3b5063;
+  --st-doc-requested-bg: #ffedbd;  --st-doc-requested-fg: #664400;
+  --st-under-review-bg: #dcebf8;   --st-under-review-fg: #0b4c7c;
+  --st-approved-bg: #d8eee4;       --st-approved-fg: #17583f;
+  --st-rejected-bg: #f8e1db;       --st-rejected-fg: #8e3420;
+  --st-paid-bg: #10263b;           --st-paid-fg: #ffffff;
+
+  /* 글자 */
+  --font: 'IBM Plex Sans KR', sans-serif;
+  --text-title: 600 32px/1.3 var(--font);
+  --text-amount: 600 24px/1.3 var(--font);
+  --text-section: 600 20px/1.5 var(--font);
+  --text-body: 400 15px/1.5 var(--font);
+  --text-help: 400 14px/1.5 var(--font);
+
+  /* 모양 */
+  --radius-field: 8px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --shadow-panel: 0 12px 32px rgb(16 38 59 / 12%);
+  --control-height: 44px; /* 누르는 요소의 최소 높이 */
+}
+
+/* 금액과 청구번호는 자릿수 폭을 고정해 세로로 맞춘다. */
+.num { font-variant-numeric: tabular-nums; }
