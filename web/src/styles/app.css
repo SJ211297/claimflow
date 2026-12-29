@@ -26,6 +26,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
 .button { width: 100%; min-height: var(--control-height); padding: 8px 16px; border: 0; border-radius: var(--radius-field); color: var(--surface); font-weight: 600; cursor: pointer; }
 .button-primary { background: var(--primary); }
 .button-primary:hover { background: var(--primary-hover); }
+.button-outline { background: var(--surface); border: 1px solid var(--primary); color: var(--primary); }
+.button-outline:hover { background: var(--sky); }
 .button-approve { background: var(--approve); }
 .button-reject { background: var(--reject); }
 .button-approve:hover, .button-reject:hover { filter: brightness(0.88); }
@@ -44,6 +46,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
 .login { max-width: 400px; padding-top: 14vh; }
 .login h1 { margin-bottom: 24px; }
 .login .field:first-child { margin-top: 0; }
+.demo { display: grid; gap: 12px; margin-top: 16px; }
 
 /* 상태 배지 */
 .badge { display: inline-block; padding: 2px 12px; border-radius: var(--radius-pill); font: var(--text-help); font-weight: 600; white-space: nowrap; }
