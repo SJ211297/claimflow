@@ -291,8 +291,8 @@ docker compose up -d
 # 2. 백엔드 실행
 ./gradlew :claim-api:bootRun
 
-# 3. 더미 데이터 생성 (청구 50만 건)
-./gradlew :claim-batch:bootRun --args='--job=generateDummyData --count=500000'
+# 3. 더미 데이터 생성 (청구 50만 건, 로컬 DB에서만 실행됨)
+./gradlew :claim-batch:bootRun --args='--job=generateDummyData count=500000'
 
 # 4. 지급 정산 배치 실행
 ./gradlew :claim-batch:bootRun --args='--job=paymentSettlement settlementDate=2026-12-29'

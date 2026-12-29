@@ -30,3 +30,6 @@ mybatis:
 
 settlement:
   chunk-size: 1000
+
+dummy-data:
+  batch-size: 10000

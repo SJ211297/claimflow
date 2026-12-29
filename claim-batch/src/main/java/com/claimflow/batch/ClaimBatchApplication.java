@@ -5,7 +5,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication(scanBasePackages = {"com.claimflow.batch", "com.claimflow.claim"})
-@MapperScan({"com.claimflow.claim.infrastructure.persistence", "com.claimflow.batch.settlement"})
+@MapperScan({"com.claimflow.claim.infrastructure.persistence", "com.claimflow.batch.settlement",
+        "com.claimflow.batch.dummy"})
 public class ClaimBatchApplication {
 
     public static void main(String[] args) {
