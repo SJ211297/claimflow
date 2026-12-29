@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -82,6 +83,16 @@ public class Claim {
         return transitionTo(ClaimStatus.UNDER_REVIEW, actor, "서류 확인 완료, 심사 시작");
     }
 
+    /** 승인할 수 있는 최대 금액. */
+    public BigDecimal approvalLimit(BigDecimal coverageAmount) {
+        return claimAmount.min(coverageAmount);
+    }
+
+    /** 지금 상태에서 바꿀 수 있는 상태. */
+    public List<ClaimStatus> nextStatuses() {
+        return ALLOWED_TRANSITIONS.getOrDefault(status, Set.of()).stream().sorted().toList();
+    }
+
     /**
      * 지급 승인. 승인 금액은 청구 금액과 계약의 보장 한도 중 작은 값까지만 허용한다.
      * 지급할 금액이 0원이면 승인이 아니라 부지급(reject)으로 처리한다.
@@ -92,7 +103,7 @@ public class Claim {
         if (approvedAmount == null || approvedAmount.signum() <= 0) {
             throw new IllegalArgumentException("승인 금액은 0보다 커야 합니다.");
         }
-        BigDecimal limit = claimAmount.min(coverageAmount);
+        BigDecimal limit = approvalLimit(coverageAmount);
         if (approvedAmount.compareTo(limit) > 0) {
             throw new ApprovedAmountExceededException(limit);
         }

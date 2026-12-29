@@ -18,7 +18,7 @@
 | 외부 서류 연계 (Outbox) | ✅ 완료 |
 | 개인정보 암호화·마스킹 | ✅ 완료 |
 | 로그인·감사 로그 | ✅ 완료 |
-| 심사자 화면 (React) | ⬜ 예정 |
+| 심사자 화면 (React) | ✅ 완료 |
 | AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
 
 설계 의도와 전체 계획은 [docs/DESIGN.md](docs/DESIGN.md)에 정리했습니다.
@@ -26,6 +26,7 @@
 ## 기술 스택
 
 - Java 21 · Spring Boot 3 · MyBatis · Oracle Database · Flyway · JUnit 5 · Testcontainers
+- React · TypeScript · Vite · Vitest
 
 ## 실행 방법
 
@@ -63,6 +64,16 @@ curl -b cookies.txt -X POST http://localhost:8080/api/v1/claims \
 curl -b cookies.txt http://localhost:8080/api/v1/claims/<claimNo>
 ```
 
+### 심사자 화면
+
+Node.js 24 이상이 필요합니다. `claim-api`를 켜 둔 채 다른 터미널에서 실행하고, <http://localhost:3000>에서 심사자 계정(`reviewer1`)으로 로그인합니다.
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
 ### 지급 정산 배치
 
 승인된 청구를 모두 지급 처리하고 종료합니다. 이미 성공한 정산일로 다시 실행하면 거절합니다.
@@ -91,6 +102,7 @@ curl -b cookies.txt http://localhost:8080/api/v1/claims/<claimNo>
 ```bash
 ./gradlew test              # 단위 테스트 (Docker 불필요)
 ./gradlew integrationTest   # 실제 Oracle을 띄우는 통합 테스트 (Docker 필요)
+cd web && npm test          # 화면 테스트
 ```
 
 ## 성능 측정

@@ -7,4 +7,21 @@
         VALUES (#{claimId}, #{fromStatus}, #{toStatus}, #{actor}, #{reason}, #{changedAt})
     </insert>
 
+    <resultMap id="transitionResultMap" type="com.claimflow.claim.domain.ClaimTransition">
+        <constructor>
+            <arg name="fromStatus" column="from_status" javaType="com.claimflow.claim.domain.ClaimStatus"/>
+            <arg name="toStatus" column="to_status" javaType="com.claimflow.claim.domain.ClaimStatus"/>
+            <arg name="actor" column="actor" javaType="java.lang.String"/>
+            <arg name="reason" column="reason" javaType="java.lang.String"/>
+            <arg name="changedAt" column="changed_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByClaimId" resultMap="transitionResultMap">
+        SELECT from_status, to_status, actor, reason, changed_at
+        FROM claim_status_history
+        WHERE claim_id = #{claimId}
+        ORDER BY id
+    </select>
+
 </mapper>
