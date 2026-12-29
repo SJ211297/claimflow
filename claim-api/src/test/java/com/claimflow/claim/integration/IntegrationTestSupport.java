@@ -31,7 +31,7 @@ import com.jayway.jsonpath.JsonPath;
 
 /**
  * 실제 Oracle에 Flyway 마이그레이션을 적용하고 HTTP 요청부터 DB까지 검증하는 테스트의 공통 기반.
- * 모든 하위 클래스가 같은 설정을 쓰므로 Spring 컨텍스트와 컨테이너는 한 번만 뜬다.
+ * 하위 클래스가 같은 설정을 쓰므로 Spring 컨텍스트와 컨테이너는 한 번만 뜬다. 데이터를 모두 지우는 DemoDataIntegrationTest만 따로 띄운다.
  * 테스트마다 청구를 새로 만들어 쓰므로 서로의 데이터에 영향을 주지 않는다.
  */
 @Tag("integration")
@@ -74,7 +74,8 @@ abstract class IntegrationTestSupport {
         @Bean
         @ServiceConnection
         OracleContainer oracle() {
-            return new OracleContainer("gvenzl/oracle-free:23.26.4-slim");
+            // demo 프로필은 이 계정에서만 데이터를 지운다(DemoDataIntegrationTest).
+            return new OracleContainer("gvenzl/oracle-free:23.26.4-slim").withUsername("claimflow_demo");
         }
     }
 

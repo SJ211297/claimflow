@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.demo.DemoDataMapper">
+
+    <select id="currentDatabaseUser" resultType="string">
+        SELECT USER FROM dual
+    </select>
+
+    <!-- 먼저 잠가 두면 처리 중이던 심사는 끝날 때까지 기다리고, 새 심사는 초기화가 끝날 때까지 기다린다. -->
+    <select id="lockAllClaims" resultType="long" flushCache="true">
+        SELECT id FROM claim FOR UPDATE
+    </select>
+
+    <!-- TRUNCATE가 더 빠르지만 Oracle에서는 실행하는 순간 커밋되어, 중간에 실패하면 되돌릴 수 없다. -->
+    <delete id="deletePayments">DELETE FROM payment</delete>
+    <delete id="deleteDocuments">DELETE FROM claim_document</delete>
+    <delete id="deleteHistories">DELETE FROM claim_status_history</delete>
+    <delete id="deleteIdempotencyKeys">DELETE FROM idempotency_key</delete>
+    <delete id="deleteOutboxEvents">DELETE FROM outbox_event</delete>
+    <delete id="deleteClaims">DELETE FROM claim</delete>
+
+    <select id="findActivePolicyIds" resultType="long">
+        SELECT id FROM policy WHERE status = 'ACTIVE' ORDER BY id
+    </select>
+
+    <!-- 실제 배치가 지급한 것이 아니므로 batch_job_id는 0이다. -->
+    <insert id="insertPayment">
+        INSERT INTO payment (claim_id, amount, paid_at, batch_job_id)
+        VALUES (#{claimId}, #{amount}, #{paidAt}, 0)
+    </insert>
+
+    <update id="updatePassword">
+        UPDATE user_account SET password_hash = #{passwordHash} WHERE username = #{username}
+    </update>
+
+</mapper>

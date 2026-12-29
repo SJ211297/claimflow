@@ -179,6 +179,13 @@ class SecurityRulesTest {
     }
 
     @Test
+    void 공개용_서버가_아니면_체험_계정을_알려_주지_않는다() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/demo-account"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
     void 로그인에_성공하면_실패_횟수를_다시_센다() throws Exception {
         for (int round = 0; round < 2; round++) {
             for (int i = 0; i < 4; i++) {
