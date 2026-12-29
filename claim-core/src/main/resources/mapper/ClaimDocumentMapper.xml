@@ -7,4 +7,20 @@
         VALUES (#{claimId}, #{docType}, #{source}, #{receivedAt})
     </insert>
 
+    <resultMap id="documentResultMap" type="com.claimflow.claim.domain.ClaimDocument">
+        <constructor>
+            <arg name="claimId" column="claim_id" javaType="java.lang.Long"/>
+            <arg name="docType" column="doc_type" javaType="com.claimflow.claim.domain.DocumentType"/>
+            <arg name="source" column="source" javaType="com.claimflow.claim.domain.DocumentSource"/>
+            <arg name="receivedAt" column="received_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByClaimId" resultMap="documentResultMap">
+        SELECT claim_id, doc_type, source, received_at
+        FROM claim_document
+        WHERE claim_id = #{claimId}
+        ORDER BY id
+    </select>
+
 </mapper>

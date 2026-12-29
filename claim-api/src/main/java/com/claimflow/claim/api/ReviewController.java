@@ -14,11 +14,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.claimflow.claim.api.dto.ApproveRequest;
-import com.claimflow.claim.api.dto.ClaimDetailResponse;
 import com.claimflow.claim.api.dto.ClaimPageResponse;
 import com.claimflow.claim.api.dto.ClaimResponse;
 import com.claimflow.claim.api.dto.RejectRequest;
 import com.claimflow.claim.api.dto.RequestDocumentsRequest;
+import com.claimflow.claim.api.dto.ReviewDetailResponse;
 import com.claimflow.claim.application.ClaimService;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimStatus;
@@ -45,8 +45,8 @@ public class ReviewController {
     }
 
     @GetMapping("/{claimNo}")
-    public ApiResponse<ClaimDetailResponse> get(@PathVariable String claimNo) {
-        return ApiResponse.success(ClaimDetailResponse.from(claimService.getClaimDetail(claimNo)));
+    public ApiResponse<ReviewDetailResponse> get(@PathVariable String claimNo) {
+        return ApiResponse.success(ReviewDetailResponse.from(claimService.getReviewDetail(claimNo)));
     }
 
     @PostMapping("/{claimNo}/request-documents")

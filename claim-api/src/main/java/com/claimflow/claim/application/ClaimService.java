@@ -84,8 +84,13 @@ public class ClaimService {
     /** 심사자가 청구를 조회한다. 고객 정보가 함께 나가므로 누가 봤는지 남긴다. */
     @Audited(action = "VIEW_CLAIM")
     @Transactional(readOnly = true)
-    public ClaimDetail getClaimDetail(@AuditTarget String claimNo) {
-        return detailOf(loadOrThrow(claimNo));
+    public ReviewDetail getReviewDetail(@AuditTarget String claimNo) {
+        Claim claim = loadOrThrow(claimNo);
+        return new ReviewDetail(
+                detailOf(claim),
+                claim.approvalLimit(loadPolicyOrThrow(claim.getPolicyId()).coverageAmount()),
+                claimDocumentMapper.findByClaimId(claim.getId()),
+                claimStatusHistoryMapper.findByClaimId(claim.getId()));
     }
 
     private ClaimDetail detailOf(Claim claim) {

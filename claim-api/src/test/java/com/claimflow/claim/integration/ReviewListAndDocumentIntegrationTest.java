@@ -68,6 +68,23 @@ class ReviewListAndDocumentIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 심사자_상세에는_승인_한도와_서류와_이력과_다음_상태가_나온다() throws Exception {
+        String claimNo = createClaim("60000000");
+        submit(claimNo, "DIAGNOSIS");
+        review(claimNo, "start-review", "{}");
+
+        getAs(REVIEWER, REVIEW_CLAIMS + "/" + claimNo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.claimNo").value(claimNo))
+                .andExpect(jsonPath("$.data.approvalLimit").value(50000000))
+                .andExpect(jsonPath("$.data.documents[*].docType", is(List.of("DIAGNOSIS"))))
+                .andExpect(jsonPath("$.data.history[*].toStatus", is(List.of("RECEIVED", "UNDER_REVIEW"))))
+                .andExpect(jsonPath("$.data.history[1].actor").value(REVIEWER))
+                .andExpect(jsonPath("$.data.nextStatuses", is(List.of("DOC_REQUESTED", "APPROVED", "REJECTED"))));
+        getAs(REVIEWER, REVIEW_CLAIMS + "/CL-00000000-000000").andExpect(status().isNotFound());
+    }
+
+    @Test
     void 심사중에는_서류를_제출할_수_없다() throws Exception {
         String claimNo = createClaimUnderReview("500000");
 

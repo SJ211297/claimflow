@@ -169,6 +169,16 @@ class ClaimTest {
         assertThat(rejected.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isEmpty();
     }
 
+    @Test
+    void 다음_상태는_실제로_허용되는_전이와_같다() {
+        Claim claim = underReview(500_000);
+        assertThat(claim.nextStatuses())
+                .containsExactly(ClaimStatus.DOC_REQUESTED, ClaimStatus.APPROVED, ClaimStatus.REJECTED);
+
+        claim.reject("REVIEWER-1", "보장 제외");
+        assertThat(claim.nextStatuses()).isEmpty();
+    }
+
     private static Claim underReview(long claimAmount) {
         Claim claim = Claim.receive("CL-TEST-000010", 1L, BigDecimal.valueOf(claimAmount));
         claim.startReview("REVIEWER-1");
