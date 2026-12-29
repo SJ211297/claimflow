@@ -27,6 +27,11 @@ pii:
 demo:
   user-password: ${DEMO_USER_PASSWORD:}
 
+# 같은 곳에서 같은 아이디로 이만큼 실패하면, 첫 시도부터 window가 지날 때까지 막는다.
+login:
+  max-attempts: 5
+  window: 10m
+
 audit:
   channel: WEB
 

@@ -1,0 +1,10 @@
+# 외부에 공개하는 서버용 설정. HTTPS를 처리하는 프록시 뒤에서만 실행한다.
+server:
+  # 프록시가 알려 준 실제 접속 IP와 HTTPS 여부를 쓴다. 없으면 모든 접속이 프록시의 IP 하나로 보인다.
+  # Tomcat은 사설망에서 온 요청의 헤더만 믿으므로, 앱 포트는 인터넷에 직접 열지 않아야 한다.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        # HTTPS로만 세션 쿠키를 보낸다.
+        secure: true
