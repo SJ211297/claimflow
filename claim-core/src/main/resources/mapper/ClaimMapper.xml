@@ -40,6 +40,16 @@
         OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
     </select>
 
+    <!-- OFFSET은 건너뛸 행도 매번 읽지만, 이 방식은 (status, id) 인덱스에서 마지막 위치로 바로 찾아간다. -->
+    <select id="findByStatusAfterId" resultMap="claimResultMap">
+        SELECT id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at
+        FROM claim
+        WHERE status = #{status}
+          AND id > #{afterId}
+        ORDER BY id
+        FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
     <!-- expectedVersion은 전이 전에 읽은 버전. 일치하지 않으면 0건 갱신되어 낙관적 락 충돌로 처리된다. -->
     <update id="updateStatus">
         UPDATE claim

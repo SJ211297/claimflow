@@ -2,6 +2,8 @@ package com.claimflow.claim.infrastructure.persistence;
 
 import java.time.LocalDateTime;
 
+import com.claimflow.claim.domain.ClaimTransition;
+
 /** claim_status_history 테이블과 1:1 매핑. 순수 기록용이라 setter만 있으면 충분하다. */
 public class ClaimStatusHistoryEntity {
 
@@ -23,6 +25,17 @@ public class ClaimStatusHistoryEntity {
         this.actor = actor;
         this.reason = reason;
         this.changedAt = changedAt;
+    }
+
+    public static ClaimStatusHistoryEntity of(Long claimId, ClaimTransition transition) {
+        return new ClaimStatusHistoryEntity(
+                claimId,
+                transition.fromStatus() == null ? null : transition.fromStatus().name(),
+                transition.toStatus().name(),
+                transition.actor(),
+                transition.reason(),
+                transition.changedAt()
+        );
     }
 
     public Long getClaimId() {
