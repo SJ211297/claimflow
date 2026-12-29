@@ -1,6 +1,7 @@
 services:
   db:
-    image: gvenzl/oracle-free:23-slim
+    # 23-slim은 내용이 바뀌는 태그라 버전을 고정한다. 바꿀 때는 IntegrationTestSupport도 함께 바꾼다.
+    image: gvenzl/oracle-free:23.26.4-slim
     environment:
       # SYS/SYSTEM 계정은 쓰지 않으므로 임의 비밀번호로 만든다.
       ORACLE_RANDOM_PASSWORD: "true"

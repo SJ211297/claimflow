@@ -48,7 +48,7 @@ abstract class IntegrationTestSupport {
         @Bean
         @ServiceConnection
         OracleContainer oracle() {
-            return new OracleContainer("gvenzl/oracle-free:23-slim");
+            return new OracleContainer("gvenzl/oracle-free:23.26.4-slim");
         }
     }
 
