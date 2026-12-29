@@ -26,7 +26,7 @@
 
 ## 기술 규칙
 
-- Java 21, Spring Boot 3.x, Gradle 멀티 모듈 (common, claim-api, claim-batch, agent-gateway, mock-hospital)
+- Java 21, Spring Boot 3.x, Gradle 멀티 모듈 (common, claim-core, claim-api, claim-batch, agent-gateway, mock-hospital)
 - DB 접근은 MyBatis. SQL은 XML 매퍼에 둔다.
 - 스키마 변경은 반드시 Flyway 마이그레이션 파일로 한다.
 - 상태 전이는 `Claim` 도메인 객체의 메서드로만 한다. 서비스에서 status 필드를 직접 바꾸지 않는다.

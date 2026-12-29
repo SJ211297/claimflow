@@ -12,7 +12,8 @@ spring:
     locations: classpath:db/migration
 
 mybatis:
-  mapper-locations: classpath:mapper/*.xml
+  # 매퍼 XML이 claim-core와 claim-api에 나뉘어 있다. classpath*가 아니면 한쪽만 읽는다.
+  mapper-locations: classpath*:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
     # 기본값 OTHER는 Oracle 드라이버가 거부한다(ORA-17004). approved_amount처럼 null을 넣는 컬럼 때문에 필요하다.

@@ -6,4 +6,5 @@ plugins {
 rootProject.name = 'claimflow'
 
 include 'common'
+include 'claim-core'
 include 'claim-api'
