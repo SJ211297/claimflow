@@ -1,0 +1,48 @@
+# 공개 서버용. 이미지는 GitHub Actions가 만들고, 메모리 1GB인 서버는 내려받아 실행만 한다.
+name: claimflow
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  # 로그가 쌓여 디스크가 가득 차지 않게 한다.
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  web:
+    <<: *common
+    image: ghcr.io/sj211297/claimflow-web:${IMAGE_TAG:-latest}
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    volumes:
+      # 인증서를 보관한다. 지워지면 다시 발급받는데, 발급 횟수에는 제한이 있다.
+      - caddy-data:/data
+
+  # 포트를 열지 않으므로 web을 거쳐서만 접속할 수 있다.
+  api:
+    <<: *common
+    image: ghcr.io/sj211297/claimflow-api:${IMAGE_TAG:-latest}
+    mem_limit: 600m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,demo
+      # 메모리와 CPU가 작은 서버라 가벼운 GC를 쓰고, 최적화 컴파일(C2)을 꺼서 시작 시간과 메모리를 아낀다.
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Duser.timezone=Asia/Seoul
+      DB_URL: ${DB_URL:?}
+      DB_USER: ${DB_USER:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:?}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
+      DEMO_PUBLIC_PASSWORD: ${DEMO_PUBLIC_PASSWORD:?}
+    volumes:
+      - ./wallet:/wallet:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/v1/auth/demo-account"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5m
+      start_interval: 5s
+
+volumes:
+  caddy-data:

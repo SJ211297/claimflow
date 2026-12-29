@@ -1,0 +1,17 @@
+# CI에서 compose.yml을 그대로 띄워 보기 위한 임시 Oracle.
+services:
+  db:
+    image: gvenzl/oracle-free:23.26.4-slim
+    environment:
+      ORACLE_RANDOM_PASSWORD: "true"
+      APP_USER: ${DB_USER}
+      APP_USER_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  api:
+    depends_on:
+      db: { condition: service_healthy }
