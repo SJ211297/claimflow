@@ -15,6 +15,9 @@ public interface ClaimRepository {
     /** 해당 상태의 청구를 먼저 접수된 순서로 조회한다. */
     List<Claim> findByStatus(ClaimStatus status, long offset, int limit);
 
+    /** 해당 상태의 청구 중 id가 afterId보다 큰 것을 id 순으로 조회한다. 전체를 훑는 배치용 키셋 조회. */
+    List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit);
+
     /**
      * 상태 변경을 낙관적 락으로 반영한다.
      * WHERE id = ? AND version = expectedVersion 조건이 걸리므로,

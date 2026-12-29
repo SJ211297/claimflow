@@ -106,13 +106,13 @@ public class ClaimService {
         if (updated == 0) {
             throw new OptimisticLockConflictException(claimNo);
         }
-        claimStatusHistoryMapper.insert(toHistoryEntity(claim.getId(), transition));
+        claimStatusHistoryMapper.insert(ClaimStatusHistoryEntity.of(claim.getId(), transition));
         return claim;
     }
 
     private void recordInitialHistory(Claim claim) {
         ClaimTransition initial = new ClaimTransition(null, claim.getStatus(), "SYSTEM", "청구 접수", LocalDateTime.now());
-        claimStatusHistoryMapper.insert(toHistoryEntity(claim.getId(), initial));
+        claimStatusHistoryMapper.insert(ClaimStatusHistoryEntity.of(claim.getId(), initial));
     }
 
     private Policy loadPolicyOrThrow(Long policyId) {
@@ -121,16 +121,5 @@ public class ClaimService {
 
     private Claim loadOrThrow(String claimNo) {
         return claimRepository.findByClaimNo(claimNo).orElseThrow(() -> new ClaimNotFoundException(claimNo));
-    }
-
-    private ClaimStatusHistoryEntity toHistoryEntity(Long claimId, ClaimTransition transition) {
-        return new ClaimStatusHistoryEntity(
-                claimId,
-                transition.fromStatus() == null ? null : transition.fromStatus().name(),
-                transition.toStatus().name(),
-                transition.actor(),
-                transition.reason(),
-                transition.changedAt()
-        );
     }
 }

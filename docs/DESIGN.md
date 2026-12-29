@@ -295,7 +295,7 @@ docker compose up -d
 ./gradlew :claim-batch:bootRun --args='--job=generateDummyData --count=500000'
 
 # 4. 지급 정산 배치 실행
-./gradlew :claim-batch:bootRun --args='--job=paymentSettlement'
+./gradlew :claim-batch:bootRun --args='--job=paymentSettlement settlementDate=2026-12-29'
 
 # 5. 프론트엔드 실행
 cd web && npm install && npm run dev
