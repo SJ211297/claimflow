@@ -25,7 +25,7 @@ subprojects {
 
     // Docker 없이도 빠르게 돌릴 수 있게 단위 테스트(test)와 통합 테스트(integrationTest)를 나눈다.
     tasks.named('test') {
-        useJUnitPlatform { excludeTags 'integration' }
+        useJUnitPlatform { excludeTags 'integration', 'benchmark' }
     }
 
     tasks.register('integrationTest', Test) {

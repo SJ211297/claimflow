@@ -291,8 +291,8 @@ docker compose up -d
 # 2. 백엔드 실행
 ./gradlew :claim-api:bootRun
 
-# 3. 더미 데이터 생성 (청구 50만 건)
-./gradlew :claim-batch:bootRun --args='--job=generateDummyData --count=500000'
+# 3. 더미 데이터 생성 (청구 50만 건, 로컬 DB에서만 실행됨)
+./gradlew :claim-batch:bootRun --args='--job=generateDummyData count=500000'
 
 # 4. 지급 정산 배치 실행
 ./gradlew :claim-batch:bootRun --args='--job=paymentSettlement settlementDate=2026-12-29'
@@ -350,7 +350,7 @@ cd web && npm install && npm run dev
 
 - [x] **1단계**: 청구 상태 흐름 REST API, DB 스키마(Flyway), 도메인 단위 테스트
 - [x] **2단계**: GitHub Actions CI, Testcontainers 통합 테스트, README 다듬기
-- [ ] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
+- [x] **3단계**: 지급 정산 배치 + 더미 데이터 50만 건 + 처리 시간 측정
 - [ ] **4단계**: Outbox 패턴, mock-hospital, Reconcile 배치
 - [ ] **5단계**: 마스킹·감사 로그 공통 모듈, React 심사자 화면
 - [ ] **6단계**: AI 에이전트용 MCP 조회 서버

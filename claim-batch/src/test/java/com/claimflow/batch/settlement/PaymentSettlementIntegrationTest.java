@@ -18,33 +18,20 @@ import org.springframework.batch.core.repository.JobInstanceAlreadyCompleteExcep
 import org.springframework.batch.item.Chunk;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.oracle.OracleContainer;
 
+import com.claimflow.batch.OracleTestConfig;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimRepository;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 
 /** 실제 Oracle에서 정산 Job을 돌려 본다. 묶음 경계를 쉽게 만들려고 2건씩 처리한다. */
 @Tag("integration")
-@SpringBootTest(properties = {"spring.batch.job.enabled=false", "settlement.chunk-size=2"})
+@SpringBootTest(properties = {"spring.batch.job.enabled=false", "settlement.chunk-size=2", "dummy-data.batch-size=10"})
+@Import(OracleTestConfig.class)
 class PaymentSettlementIntegrationTest {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class OracleConfig {
-
-        // 로컬 .env에 Oracle Cloud 주소가 있어도 @ServiceConnection이 컨테이너 값으로 덮어쓴다.
-        // 이 테스트는 테이블을 비우므로 실제 DB에 붙으면 안 된다.
-        @Bean
-        @ServiceConnection
-        OracleContainer oracle() {
-            return new OracleContainer("gvenzl/oracle-free:23.26.4-slim");
-        }
-    }
 
     @Autowired
     JobLauncher jobLauncher;
@@ -59,6 +46,7 @@ class PaymentSettlementIntegrationTest {
     @Autowired
     JdbcClient jdbcClient;
 
+    // 이 테스트는 테이블을 비운다. OracleTestConfig가 항상 임시 컨테이너에 연결하므로 실제 DB는 건드리지 않는다.
     // 정산은 DB 전체의 승인 건을 처리하므로 테스트마다 비우고 시작한다.
     @BeforeEach
     void clearClaims() {
