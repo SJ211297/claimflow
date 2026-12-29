@@ -32,17 +32,20 @@ public class ClaimService {
     private final ClaimDocumentMapper claimDocumentMapper;
     private final PolicyMapper policyMapper;
     private final ClaimNoGenerator claimNoGenerator;
+    private final HospitalDocumentOutbox hospitalDocumentOutbox;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimStatusHistoryMapper claimStatusHistoryMapper,
                          ClaimDocumentMapper claimDocumentMapper,
                          PolicyMapper policyMapper,
-                         ClaimNoGenerator claimNoGenerator) {
+                         ClaimNoGenerator claimNoGenerator,
+                         HospitalDocumentOutbox hospitalDocumentOutbox) {
         this.claimRepository = claimRepository;
         this.claimStatusHistoryMapper = claimStatusHistoryMapper;
         this.claimDocumentMapper = claimDocumentMapper;
         this.policyMapper = policyMapper;
         this.claimNoGenerator = claimNoGenerator;
+        this.hospitalDocumentOutbox = hospitalDocumentOutbox;
     }
 
     @Transactional
@@ -55,6 +58,7 @@ public class ClaimService {
         Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
         claimRepository.save(claim);
         recordInitialHistory(claim);
+        hospitalDocumentOutbox.requestDiagnosis(claim);
         return claim;
     }
 

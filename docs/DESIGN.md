@@ -163,7 +163,7 @@ erDiagram
 | claim_document | id, claim_id, doc_type, source(HOSPITAL/CUSTOMER), received_at |
 | claim_status_history | id, claim_id, from_status, to_status, actor, reason, changed_at |
 | payment | id, claim_id, amount, paid_at, batch_job_id |
-| outbox_event | id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at |
+| outbox_event | id, request_id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at, last_error, version, created_at, processed_at |
 | idempotency_key | idem_key, request_hash, response_body, created_at |
 | audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, masked_detail, created_at |
 
@@ -198,8 +198,10 @@ sequenceDiagram
 
 1. **같은 트랜잭션에 기록**: 청구와 "병원에 서류를 요청하라"는 이벤트를 함께 저장합니다. 둘 다 저장되거나 둘 다 안 됩니다.
 2. **별도 워커가 처리**: 워커가 이벤트를 읽어 외부 API를 호출합니다. 실패하면 점점 간격을 늘려 다시 시도합니다.
-3. **타임아웃은 "실패"가 아니라 "결과 모름"**: 병원 쪽에서는 이미 처리됐을 수 있습니다. 그래서 재시도할 때 같은 요청 ID를 보내 중복 처리를 막습니다.
-4. **Reconcile 배치**: 일정 시간이 지나도 완료되지 않은 이벤트와 서류 없이 멈춘 청구를 주기적으로 찾아 다시 처리하거나 운영자에게 알립니다.
+3. **타임아웃은 "실패"가 아니라 "결과 모름"**: 병원 쪽에서는 이미 처리됐을 수 있습니다. 그래서 재시도할 때 같은 요청 ID를 보내 중복 처리를 막습니다. 요청 자체가 잘못된 오류(4xx)는 다시 보내도 같으므로 재시도하지 않고 `FAILED`로 남깁니다.
+4. **호출 중에는 트랜잭션을 열지 않음**: 워커는 이벤트의 `next_retry_at`을 미뤄 잠시 맡은 뒤 병원을 호출합니다. 워커가 죽으면 그 시각이 지난 뒤 다른 워커가 이어받고, 늦게 돌아온 워커의 결과는 `version`이 달라 저장되지 않습니다.
+5. **늦게 온 서류**: 심사 중(`UNDER_REVIEW`)에 도착한 병원 서류는 저장합니다. 승인·부지급·지급이 끝난 청구라면 저장하지 않고 이벤트만 완료합니다.
+6. **Reconcile 배치**: 일정 시간이 지나도 완료되지 않은 이벤트와 서류 없이 멈춘 청구를 주기적으로 찾아 다시 처리하거나 운영자에게 알립니다.
 
 > 실무에서 콜백 유실과 외부 연계 불일치를 겪으며 회고로 남겼던 "주기적으로 실제 상태를 확인해 맞추는 장치"를 직접 구현한 부분입니다.
 
@@ -292,6 +294,9 @@ docker compose up -d
 # 2. 백엔드 실행
 ./gradlew :claim-api:bootRun
 
+# Outbox 워커 실행 (계속 켜져 있음, 별도 터미널에서)
+./gradlew :claim-batch:bootRun --args='--spring.profiles.active=worker'
+
 # 3. 더미 데이터 생성 (청구 50만 건, 로컬 DB에서만 실행됨)
 ./gradlew :claim-batch:bootRun --args='--job=generateDummyData count=500000'
 
@@ -343,6 +348,7 @@ cd web && npm install && npm run dev
 | 심사 중에도 서류 보완 요청 허용 | 서류 부족은 심사하면서 발견되는 경우가 많음 | 접수 직후에만 허용 |
 | 청구 번호는 DB 시퀀스로 발급 | 하루 100만 개 중 무작위로 뽑으면 약 1,200건만 돼도 충돌 확률이 50%에 이름 | 난수 + 충돌 시 재시도 (번호를 추측하기 어렵지만 대량 생성에서 실패) |
 | 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
+| Outbox 이벤트를 임대(lease) 방식으로 맡음 | 외부 호출 동안 DB 트랜잭션과 커넥션을 붙잡지 않고, 워커가 죽어도 자동으로 풀림 | `SELECT ... FOR UPDATE SKIP LOCKED` (호출이 끝날 때까지 트랜잭션 유지, Oracle에서는 `FETCH FIRST`와 함께 쓸 수 없음) |
 | 도메인과 DB 접근을 claim-core 모듈로 분리 | API와 배치가 같은 상태 전이 규칙을 쓰고, 배치에 웹 서버 코드가 딸려 오지 않게 함 | claim-batch가 claim-api에 의존 (웹 의존성 포함), 코드 복사 (규칙이 두 곳으로 나뉨) |
 
 ---

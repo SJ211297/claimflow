@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
@@ -129,6 +130,18 @@ public class Claim {
             throw new DocumentNotAcceptedException(status);
         }
         return new ClaimDocument(id, docType, source, LocalDateTime.now());
+    }
+
+    /**
+     * 병원이 보낸 서류를 받는다. 늦게 도착할 수 있어 심사 중에도 받는다(고객 제출은 심사 중에 받지 않는다).
+     * 심사가 이미 끝난 청구에는 필요 없으므로 빈 값을 돌려준다. 병원 잘못이 아니므로 예외로 다루지 않는다.
+     */
+    public Optional<ClaimDocument> receiveHospitalDocument(DocumentType docType) {
+        return switch (status) {
+            case RECEIVED, DOC_REQUESTED, UNDER_REVIEW ->
+                    Optional.of(new ClaimDocument(id, docType, DocumentSource.HOSPITAL, LocalDateTime.now()));
+            case APPROVED, REJECTED, PAID -> Optional.empty();
+        };
     }
 
     private void ensureCanTransitionTo(ClaimStatus to) {
