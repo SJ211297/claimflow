@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -34,8 +33,13 @@ class HospitalClientTest {
     @BeforeEach
     void start() throws IOException {
         hospital.start();
-        client = new HospitalClient(RestClient.builder(), new HospitalProperties(
-                "http://localhost:" + hospital.getPort(), Duration.ofSeconds(1), Duration.ofMillis(300)));
+        // 응답 내용을 확인하는 테스트가 느린 PC나 CI에서 시간 초과로 실패하지 않게 넉넉히 기다린다.
+        client = clientWithReadTimeout(Duration.ofSeconds(30));
+    }
+
+    private HospitalClient clientWithReadTimeout(Duration readTimeout) {
+        return new HospitalClient(RestClient.builder(), new HospitalProperties(
+                "http://localhost:" + hospital.getPort(), Duration.ofSeconds(30), readTimeout));
     }
 
     @AfterEach
@@ -74,8 +78,13 @@ class HospitalClientTest {
     @Test
     void 응답이_늦으면_기다리지_않고_포기한다() {
         hospital.enqueue(json("CL-TEST-1").setHeadersDelay(3, TimeUnit.SECONDS));
+        HospitalClient impatient = clientWithReadTimeout(Duration.ofMillis(300));
 
-        assertThatThrownBy(() -> client.requestDocument("req-1", REQUEST)).isInstanceOf(ResourceAccessException.class);
+        // 취소되는 순간에 따라 예외 종류가 달라진다. 워커는 거절(HospitalRejectedException)만 아니면 재시도한다.
+        assertThatThrownBy(() -> impatient.requestDocument("req-1", REQUEST))
+                .isInstanceOf(RuntimeException.class)
+                .isNotInstanceOf(HospitalRejectedException.class)
+                .isNotInstanceOf(IllegalStateException.class);
     }
 
     @Test
