@@ -46,6 +46,7 @@ flowchart LR
         API[claim-api<br/>Spring Boot]
         MCP[agent-gateway<br/>MCP Server]
         BATCH[claim-batch<br/>Spring Batch]
+        CORE[claim-core<br/>도메인·DB 접근]
         COMMON[common<br/>마스킹·감사로그·공통응답]
     end
 
@@ -55,15 +56,17 @@ flowchart LR
     WEB -->|REST| API
     AGENT -->|조회 전용| MCP
     MCP -->|REST| API
-    API --> DB
-    BATCH --> DB
+    API -.uses.-> CORE
+    BATCH -.uses.-> CORE
+    CORE --> DB
     BATCH -->|Outbox 처리·재시도| HOSP
     API -.uses.-> COMMON
     BATCH -.uses.-> COMMON
     MCP -.uses.-> COMMON
 ```
 
-- **claim-api**: 청구·심사 비즈니스 로직과 REST API
+- **claim-core**: claim-api와 claim-batch가 함께 쓰는 청구 도메인 규칙, DB 접근, Flyway 마이그레이션
+- **claim-api**: 청구·심사 REST API와 접수·심사 흐름
 - **claim-batch**: 지급 정산 배치, Outbox 이벤트 처리, Reconcile 배치
 - **agent-gateway**: AI 에이전트 전용 MCP 서버. 조회만 가능하고, 반드시 claim-api를 거쳐 데이터에 접근합니다
 - **mock-hospital**: 외부 병원 서류 API를 흉내 내는 가상 서버. 일정 확률로 실패·지연을 일으켜 장애 상황을 재현합니다
@@ -267,6 +270,7 @@ AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가�
 ```
 claimflow/
 ├── common/            # 마스킹, 감사 로그, 공통 응답·예외, 암호화
+├── claim-core/        # 청구 도메인 규칙, MyBatis 매퍼, Flyway 마이그레이션
 ├── claim-api/         # 청구·심사 REST API
 ├── claim-batch/       # 지급 정산 배치, Outbox Worker, Reconcile 배치
 ├── agent-gateway/     # AI 에이전트용 MCP 서버 (조회 전용)
@@ -338,6 +342,7 @@ cd web && npm install && npm run dev
 | 심사 중에도 서류 보완 요청 허용 | 서류 부족은 심사하면서 발견되는 경우가 많음 | 접수 직후에만 허용 |
 | 청구 번호는 DB 시퀀스로 발급 | 하루 100만 개 중 무작위로 뽑으면 약 1,200건만 돼도 충돌 확률이 50%에 이름 | 난수 + 충돌 시 재시도 (번호를 추측하기 어렵지만 대량 생성에서 실패) |
 | 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
+| 도메인과 DB 접근을 claim-core 모듈로 분리 | API와 배치가 같은 상태 전이 규칙을 쓰고, 배치에 웹 서버 코드가 딸려 오지 않게 함 | claim-batch가 claim-api에 의존 (웹 의존성 포함), 코드 복사 (규칙이 두 곳으로 나뉨) |
 
 ---
 

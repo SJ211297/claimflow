@@ -1,0 +1,18 @@
+// claim-api와 claim-batch가 함께 쓰는 도메인 규칙, DB 접근, Flyway 마이그레이션.
+// 실행하는 앱이 아니라 라이브러리이므로 Spring Boot 플러그인과 웹 의존성을 넣지 않는다.
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    // 매퍼와 트랜잭션을 쓰는 모듈에서도 필요하므로 api로 전달한다.
+    api 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
+
+    runtimeOnly 'org.flywaydb:flyway-core'
+    runtimeOnly 'org.flywaydb:flyway-database-oracle'
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc11'
+    // Oracle Cloud 접속용 Wallet(cwallet.sso)을 드라이버가 읽는 데 필요하다.
+    runtimeOnly 'com.oracle.database.security:oraclepki'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
