@@ -110,12 +110,22 @@ stateDiagram-v2
 
 ## 5. API 설계
 
+### 로그인
+
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/v1/auth/login` | 로그인 (폼 형식 `username`, `password`). 세션 쿠키와 CSRF 토큰을 받음 |
+| GET | `/api/v1/auth/me` | 로그인한 계정과 CSRF 토큰 조회 |
+| POST | `/api/v1/auth/logout` | 로그아웃 |
+
+로그인을 뺀 모든 POST 요청은 `X-CSRF-TOKEN` 헤더에 토큰을 함께 보내야 합니다. 주소마다 쓸 수 있는 역할이 정해져 있습니다(`/claims` 고객, `/review` 심사자, `/admin` 관리자).
+
 ### 청구 (고객)
 
 | Method | Path | 설명 |
 |---|---|---|
 | POST | `/api/v1/claims` | 청구 접수 (`Idempotency-Key` 헤더 필수) |
-| GET | `/api/v1/claims/{claimNo}` | 청구 상세 조회 |
+| GET | `/api/v1/claims/{claimNo}` | 본인 청구 상세 조회. 남의 청구는 없는 청구와 똑같이 404 |
 | POST | `/api/v1/claims/{claimNo}/documents` | 서류 제출 (서류 종류만 기록, `RECEIVED`·`DOC_REQUESTED`에서만 가능). 상태는 심사자가 `start-review`로 바꿈 |
 
 ### 심사 (심사자)
@@ -123,10 +133,17 @@ stateDiagram-v2
 | Method | Path | 설명 |
 |---|---|---|
 | GET | `/api/v1/review/claims?status=UNDER_REVIEW&page=0` | 심사 대기 목록 |
+| GET | `/api/v1/review/claims/{claimNo}` | 청구 상세 조회 (마스킹된 고객 정보 포함) |
 | POST | `/api/v1/review/claims/{claimNo}/start-review` | 서류 확인 완료, 심사 시작 |
 | POST | `/api/v1/review/claims/{claimNo}/approve` | 지급 승인 |
 | POST | `/api/v1/review/claims/{claimNo}/reject` | 부지급 (사유 필수) |
 | POST | `/api/v1/review/claims/{claimNo}/request-documents` | 서류 보완 요청 |
+
+### 감사 로그 (관리자)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/api/v1/admin/audit-logs?beforeId=100&size=20` | 감사 로그 최신순 조회 (키셋 방식) |
 
 ### 공통 응답 형식
 
@@ -139,7 +156,7 @@ stateDiagram-v2
 }
 ```
 
-**멱등성**: 고객이 네트워크 문제로 "청구하기"를 두 번 눌러도 청구가 한 건만 생기도록, `Idempotency-Key`를 `idempotency_key` 테이블에 저장하고 같은 키의 요청에는 처음 결과를 그대로 돌려줍니다. 키와 청구는 같은 트랜잭션에 저장하므로 접수가 실패하면 키도 롤백되어 다시 시도할 수 있습니다. 같은 키로 다른 내용을 보내면 422로 거절합니다. 인증을 도입하면 고객별로 키를 구분하도록 유니크 조건에 고객 ID를 추가합니다.
+**멱등성**: 고객이 네트워크 문제로 "청구하기"를 두 번 눌러도 청구가 한 건만 생기도록, `Idempotency-Key`를 `idempotency_key` 테이블에 저장하고 같은 키의 요청에는 처음 결과를 그대로 돌려줍니다. 키와 청구는 같은 트랜잭션에 저장하므로 접수가 실패하면 키도 롤백되어 다시 시도할 수 있습니다. 같은 키로 다른 내용을 보내면 422로 거절합니다. 키는 고객별로 구분하므로, 다른 고객이 같은 키를 보내도 서로 영향을 주지 않습니다.
 
 ---
 
@@ -164,8 +181,9 @@ erDiagram
 | claim_status_history | id, claim_id, from_status, to_status, actor, reason, changed_at |
 | payment | id, claim_id, amount, paid_at, batch_job_id |
 | outbox_event | id, request_id, aggregate_id, event_type, payload, status(PENDING/DONE/FAILED), retry_count, next_retry_at, last_error, failure_type(EXHAUSTED/REJECTED), reconcile_count, version, created_at, processed_at |
-| idempotency_key | idem_key, request_hash, response_body, created_at |
-| audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, masked_detail, created_at |
+| idempotency_key | customer_id, idem_key, request_hash, response_body, created_at |
+| audit_log | id, actor, channel(WEB/API/AI_AGENT), action, target, result(SUCCESS/FAILURE), masked_detail, created_at |
+| user_account | id, username, password_hash(BCrypt), role(CUSTOMER/REVIEWER/ADMIN), customer_id(고객 계정만), created_at |
 
 ---
 
@@ -230,8 +248,9 @@ sequenceDiagram
 
 - **개인정보 마스킹**: 응답 DTO의 필드에 `@Masked(type = RRN)` 같은 어노테이션을 붙이면 JSON으로 나갈 때 자동으로 가려집니다. 예: `900101-1******`. 형식이 예상과 다르면 전체를 가립니다.
 - **저장 시 암호화**: 주민등록번호는 AES-256-GCM으로 암호화해서 저장합니다. 키는 환경변수(`PII_ENCRYPTION_KEY`)로 받고, 주민번호를 다루는 `claim-api`에만 줍니다.
-- **감사 로그**: 심사 승인·반려, 개인정보 조회 같은 중요 행위는 AOP로 `audit_log`에 자동 기록합니다. 채널(WEB/API/AI_AGENT)도 함께 남깁니다.
-- **권한**: `CUSTOMER`, `REVIEWER`, `ADMIN` 역할을 구분합니다. 고객은 본인 청구만 볼 수 있습니다.
+- **감사 로그**: 심사 승인·반려, 개인정보 조회 같은 중요 행위는 AOP로 `audit_log`에 자동 기록합니다. 채널(WEB/API/AI_AGENT)도 함께 남깁니다. 성공 기록은 실제 작업과 같은 트랜잭션에 저장해 기록 없이 처리되는 일을 막고, 실패한 시도와 로그인도 기록합니다.
+- **권한**: `CUSTOMER`, `REVIEWER`, `ADMIN` 역할을 구분합니다. 고객은 본인 청구만 볼 수 있습니다. 관리자는 감사 로그만 조회하며 심사 권한은 없습니다.
+- **행위자**: 요청에 적힌 이름이 아니라 로그인한 계정을 이력과 감사 로그에 남깁니다.
 - **로그 마스킹**: 애플리케이션 로그에도 개인정보가 찍히지 않도록 마스킹을 적용합니다. 예외 메시지까지 포함한 완성된 로그 한 건을 출력 직전에 가립니다. 이름은 일반 단어와 구분할 수 없어 찾지 못하므로, 개인정보를 담는 객체의 `toString`에서 값을 빼 둡니다.
 - **더미 주민번호**: 존재하지 않는 날짜(2월 30일)로 만들어 실제 사람의 번호와 겹치지 않게 합니다.
 
@@ -357,6 +376,8 @@ cd web && npm install && npm run dev
 | 멱등성 키를 청구와 같은 트랜잭션에 저장 | 동시에 온 같은 키는 유니크 제약에서 대기하므로 별도 락이 필요 없고, 실패하면 키도 함께 롤백됨 | Redis 등 외부 저장소 (DB와 상태가 어긋날 수 있음) |
 | Outbox 이벤트를 임대(lease) 방식으로 맡음 | 외부 호출 동안 DB 트랜잭션과 커넥션을 붙잡지 않고, 워커가 죽어도 자동으로 풀림 | `SELECT ... FOR UPDATE SKIP LOCKED` (호출이 끝날 때까지 트랜잭션 유지, Oracle에서는 `FETCH FIRST`와 함께 쓸 수 없음) |
 | 주민번호를 앱에서 암호화 | DB 관리자나 유출된 백업에서도 원본을 볼 수 없고, 키를 필요한 앱에만 줄 수 있음 | Oracle TDE만 사용 (DB에 접속한 사람에게는 원본이 보임) |
+| 로그인은 서버 세션 방식 | 로그아웃하면 즉시 막을 수 있고, 토큰을 브라우저 저장소에 두지 않아도 됨 | JWT (서버가 상태를 갖지 않지만 발급한 토큰을 바로 무효로 만들기 어려움) |
+| 감사 로그를 작업과 같은 트랜잭션에 저장 | 기록이 빠진 승인을 만들지 않음. 기록에 실패하면 승인도 취소됨 | 비동기 저장 (빠르지만 기록이 유실될 수 있음) |
 | 도메인과 DB 접근을 claim-core 모듈로 분리 | API와 배치가 같은 상태 전이 규칙을 쓰고, 배치에 웹 서버 코드가 딸려 오지 않게 함 | claim-batch가 claim-api에 의존 (웹 의존성 포함), 코드 복사 (규칙이 두 곳으로 나뉨) |
 
 ---
