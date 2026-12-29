@@ -16,7 +16,8 @@
 | CI (GitHub Actions) | ✅ 완료 |
 | 지급 정산 배치 | ✅ 완료 |
 | 외부 서류 연계 (Outbox) | ✅ 완료 |
-| 마스킹·감사 로그 공통 모듈 | ⬜ 예정 |
+| 개인정보 암호화·마스킹 | ✅ 완료 |
+| 로그인·감사 로그 | ⬜ 예정 |
 | 심사자 화면 (React) | ⬜ 예정 |
 | AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
 
@@ -30,7 +31,7 @@
 
 JDK 21과 Docker가 필요합니다.
 
-1. `.env.example`을 `.env`로 복사하고 `DB_URL`, `DB_USER`, `DB_PASSWORD`를 채웁니다. 로컬 Docker를 쓸 때의 `DB_URL`은 `jdbc:oracle:thin:@//localhost:1521/FREEPDB1`입니다.
+1. `.env.example`을 `.env`로 복사하고 `DB_URL`, `DB_USER`, `DB_PASSWORD`, `PII_ENCRYPTION_KEY`를 채웁니다. `PII_ENCRYPTION_KEY`는 `openssl rand -base64 32`로 만든 값입니다. 로컬 Docker를 쓸 때의 `DB_URL`은 `jdbc:oracle:thin:@//localhost:1521/FREEPDB1`입니다.
 
 2. DB와 API를 실행합니다. 테이블과 더미 계약은 Flyway가 만듭니다.
 
@@ -46,6 +47,12 @@ curl -X POST http://localhost:8080/api/v1/claims \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: demo-0001" \
   -d '{"policyId": 1, "claimAmount": 500000}'
+```
+
+4. 접수 응답의 `claimNo`로 청구를 조회합니다. 고객 정보는 `900230-1******`처럼 가려져 나옵니다.
+
+```bash
+curl http://localhost:8080/api/v1/claims/{claimNo}
 ```
 
 ### 지급 정산 배치
