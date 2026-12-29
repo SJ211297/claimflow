@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.OutboxEventMapper">
+
+    <resultMap id="eventResultMap" type="com.claimflow.claim.outbox.OutboxEvent">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="event_type" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+            <arg column="retry_count" javaType="_int"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <!-- SYSTIMESTAMP를 그대로 TIMESTAMP와 비교하면 접속한 쪽의 시간대로 변환되어 어긋난다. UTC로 바꿔 비교한다. -->
+    <sql id="now">SYS_EXTRACT_UTC(SYSTIMESTAMP)</sql>
+
+    <insert id="insert">
+        INSERT INTO outbox_event (request_id, aggregate_id, event_type, payload)
+        VALUES (#{requestId}, #{aggregateId}, #{eventType}, #{payload})
+    </insert>
+
+    <select id="findDue" resultMap="eventResultMap" flushCache="true">
+        SELECT id, request_id, event_type, payload, retry_count, version
+        FROM outbox_event
+        WHERE status = 'PENDING'
+          AND next_retry_at &lt;= <include refid="now"/>
+        ORDER BY next_retry_at, id
+        FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
+    <!-- next_retry_at을 미뤄 두면 그동안 다른 워커에게 보이지 않는다. 워커가 죽으면 이 시각 뒤에 다시 보인다. -->
+    <update id="acquire">
+        UPDATE outbox_event
+        SET version = version + 1,
+            next_retry_at = <include refid="now"/> + NUMTODSINTERVAL(#{leaseSeconds}, 'SECOND')
+        WHERE id = #{id} AND version = #{version} AND status = 'PENDING'
+    </update>
+
+    <update id="markDone">
+        UPDATE outbox_event
+        SET status = 'DONE', version = version + 1, last_error = NULL, processed_at = <include refid="now"/>
+        WHERE id = #{id} AND version = #{version} AND status = 'PENDING'
+    </update>
+
+    <update id="scheduleRetry">
+        UPDATE outbox_event
+        SET version = version + 1,
+            retry_count = retry_count + 1,
+            next_retry_at = <include refid="now"/> + NUMTODSINTERVAL(#{delaySeconds}, 'SECOND'),
+            last_error = #{error}
+        WHERE id = #{id} AND version = #{version} AND status = 'PENDING'
+    </update>
+
+    <update id="markFailed">
+        UPDATE outbox_event
+        SET status = 'FAILED',
+            version = version + 1,
+            retry_count = retry_count + 1,
+            last_error = #{error},
+            processed_at = <include refid="now"/>
+        WHERE id = #{id} AND version = #{version} AND status = 'PENDING'
+    </update>
+
+</mapper>

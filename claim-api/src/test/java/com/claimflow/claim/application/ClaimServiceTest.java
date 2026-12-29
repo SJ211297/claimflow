@@ -29,11 +29,12 @@ class ClaimServiceTest {
     private final ClaimStatusHistoryMapper historyMapper = mock(ClaimStatusHistoryMapper.class);
     private final PolicyMapper policyMapper = mock(PolicyMapper.class);
     private final ClaimNoGenerator claimNoGenerator = mock(ClaimNoGenerator.class);
-    private final ClaimService claimService =
-            new ClaimService(claimRepository, historyMapper, mock(ClaimDocumentMapper.class), policyMapper, claimNoGenerator);
+    private final HospitalDocumentOutbox hospitalDocumentOutbox = mock(HospitalDocumentOutbox.class);
+    private final ClaimService claimService = new ClaimService(claimRepository, historyMapper,
+            mock(ClaimDocumentMapper.class), policyMapper, claimNoGenerator, hospitalDocumentOutbox);
 
     @Test
-    void 접수하면_청구와_최초_이력을_저장한다() {
+    void 접수하면_청구와_최초_이력과_진단서_요청을_저장한다() {
         when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
         when(claimNoGenerator.next()).thenReturn("CL-TEST-000001");
 
@@ -42,6 +43,7 @@ class ClaimServiceTest {
         assertThat(claim.getClaimNo()).isEqualTo("CL-TEST-000001");
         verify(claimRepository, times(1)).save(claim);
         verify(historyMapper, times(1)).insert(any());
+        verify(hospitalDocumentOutbox, times(1)).requestDiagnosis(claim);
     }
 
     @Test
@@ -53,6 +55,7 @@ class ClaimServiceTest {
 
         verify(claimRepository, never()).save(any());
         verify(historyMapper, never()).insert(any());
+        verify(hospitalDocumentOutbox, never()).requestDiagnosis(any());
     }
 
     @Test
@@ -64,6 +67,7 @@ class ClaimServiceTest {
 
         verify(claimRepository, never()).save(any());
         verify(historyMapper, never()).insert(any());
+        verify(hospitalDocumentOutbox, never()).requestDiagnosis(any());
     }
 
     private static Policy policy(String status) {
