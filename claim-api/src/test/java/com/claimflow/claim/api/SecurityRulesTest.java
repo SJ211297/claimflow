@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,6 +38,7 @@ import com.claimflow.claim.application.IdempotencyService;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.infrastructure.persistence.UserAccount;
 import com.claimflow.claim.infrastructure.persistence.UserAccountMapper;
+import com.claimflow.claim.security.LoginAttemptLimiter;
 import com.claimflow.claim.security.LoginUser;
 import com.claimflow.claim.security.LoginUserService;
 import com.claimflow.claim.security.SecurityConfig;
@@ -48,7 +51,7 @@ import com.jayway.jsonpath.JsonPath;
 
 /** 로그인과 권한 규칙을 DB 없이 확인한다. */
 @WebMvcTest
-@Import({SecurityConfig.class, SecurityResponseHandler.class, LoginUserService.class})
+@Import({SecurityConfig.class, SecurityResponseHandler.class, LoginUserService.class, LoginAttemptLimiter.class})
 class SecurityRulesTest {
 
     @Autowired
@@ -155,6 +158,42 @@ class SecurityRulesTest {
 
         verify(auditTrail).record(eq("anonymous"), eq("LOGIN"), eq(target), eq(AuditResult.FAILURE), any());
         verify(auditTrail, never()).record(any(), any(), any(), eq(AuditResult.SUCCESS), isNull());
+    }
+
+    @Test
+    void 다섯_번_실패하면_맞는_비밀번호도_막고_다른_곳의_로그인은_막지_않는다() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            // 아이디 앞에 공백을 붙여도 같은 시도로 센다
+            login("203.0.113.1", " ".repeat(i) + "reviewer1", "wrong").andExpect(status().isUnauthorized());
+        }
+
+        for (int i = 0; i < 3; i++) {
+            login("203.0.113.1", "reviewer1", "correct")
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().string("Retry-After", "600"))
+                    .andExpect(jsonPath("$.error.code").value("TOO_MANY_LOGIN_ATTEMPTS"));
+        }
+
+        verify(auditTrail, times(1)).record("anonymous", "LOGIN", "reviewer1", AuditResult.FAILURE, "TooManyAttempts");
+        login("203.0.113.2", "reviewer1", "correct").andExpect(status().isOk());
+    }
+
+    @Test
+    void 로그인에_성공하면_실패_횟수를_다시_센다() throws Exception {
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 4; i++) {
+                login("203.0.113.3", "reviewer1", "wrong").andExpect(status().isUnauthorized());
+            }
+            login("203.0.113.3", "reviewer1", "correct").andExpect(status().isOk());
+        }
+    }
+
+    private ResultActions login(String ip, String username, String password) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login").param("username", username).param("password", password)
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                }));
     }
 
     private ResultActions login(String username, String password) throws Exception {

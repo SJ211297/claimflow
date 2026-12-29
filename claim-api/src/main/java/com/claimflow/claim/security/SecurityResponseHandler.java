@@ -5,6 +5,7 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,17 +30,20 @@ public class SecurityResponseHandler {
     private final ObjectMapper objectMapper;
     private final AuditTrail auditTrail;
     private final UserAccountMapper userAccountMapper;
+    private final LoginAttemptLimiter limiter;
 
     public SecurityResponseHandler(ObjectMapper objectMapper, AuditTrail auditTrail,
-                                   UserAccountMapper userAccountMapper) {
+                                   UserAccountMapper userAccountMapper, LoginAttemptLimiter limiter) {
         this.objectMapper = objectMapper;
         this.auditTrail = auditTrail;
         this.userAccountMapper = userAccountMapper;
+        this.limiter = limiter;
     }
 
     void loginSucceeded(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
             throws IOException {
         LoginUser user = (LoginUser) authentication.getPrincipal();
+        limiter.reset(request.getRemoteAddr(), user.getUsername());
         auditTrail.record(user.getUsername(), LOGIN, user.getUsername(), AuditResult.SUCCESS, null);
         CsrfToken csrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         write(response, HttpStatus.OK, ApiResponse.success(LoginResponse.of(user, csrfToken.getToken())));
@@ -47,14 +51,27 @@ public class SecurityResponseHandler {
 
     void loginFailed(HttpServletRequest request, HttpServletResponse response, AuthenticationException e)
             throws IOException {
-        String username = request.getParameter("username");
-        // 아이디 칸에 비밀번호를 잘못 넣는 일이 흔하므로, 실제로 있는 계정일 때만 입력값을 남긴다.
-        boolean known = username != null && userAccountMapper.findByUsername(username).isPresent();
-        auditTrail.record("anonymous", LOGIN, known ? username : "(없는 계정)", AuditResult.FAILURE,
-                e.getClass().getSimpleName());
+        recordLoginFailure(request, e.getClass().getSimpleName());
         // 아이디가 있는지 알 수 없도록 이유를 구분하지 않는다.
         write(response, HttpStatus.UNAUTHORIZED,
                 ApiResponse.error("LOGIN_FAILED", "아이디 또는 비밀번호가 올바르지 않습니다."));
+    }
+
+    /** @param first 막히기 시작한 첫 요청. 이후 요청까지 기록하면 공격자가 감사 로그를 채울 수 있다. */
+    void loginBlocked(HttpServletRequest request, HttpServletResponse response, boolean first) throws IOException {
+        if (first) {
+            recordLoginFailure(request, "TooManyAttempts");
+        }
+        response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(limiter.window().toSeconds()));
+        write(response, HttpStatus.TOO_MANY_REQUESTS, ApiResponse.error("TOO_MANY_LOGIN_ATTEMPTS",
+                "로그인 시도가 너무 많습니다. %d분 뒤에 다시 시도해 주세요.".formatted(limiter.window().toMinutes())));
+    }
+
+    private void recordLoginFailure(HttpServletRequest request, String reason) {
+        String username = request.getParameter("username");
+        // 아이디 칸에 비밀번호를 잘못 넣는 일이 흔하므로, 실제로 있는 계정일 때만 입력값을 남긴다.
+        boolean known = username != null && userAccountMapper.findByUsername(username).isPresent();
+        auditTrail.record("anonymous", LOGIN, known ? username : "(없는 계정)", AuditResult.FAILURE, reason);
     }
 
     void loggedOut(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
