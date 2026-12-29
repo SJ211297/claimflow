@@ -21,6 +21,7 @@ import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
+import com.claimflow.claim.infrastructure.persistence.CustomerRepository;
 import com.claimflow.claim.infrastructure.persistence.PolicyMapper;
 import com.claimflow.claim.outbox.HospitalDocumentOutbox;
 
@@ -32,7 +33,7 @@ class ClaimServiceTest {
     private final ClaimNoGenerator claimNoGenerator = mock(ClaimNoGenerator.class);
     private final HospitalDocumentOutbox hospitalDocumentOutbox = mock(HospitalDocumentOutbox.class);
     private final ClaimService claimService = new ClaimService(claimRepository, historyMapper,
-            mock(ClaimDocumentMapper.class), policyMapper, claimNoGenerator, hospitalDocumentOutbox);
+            mock(ClaimDocumentMapper.class), policyMapper, mock(CustomerRepository.class), claimNoGenerator, hospitalDocumentOutbox);
 
     @Test
     void 접수하면_청구와_최초_이력과_진단서_요청을_저장한다() {

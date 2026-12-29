@@ -15,12 +15,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.claimflow.claim.api.dto.ClaimCreateRequest;
+import com.claimflow.claim.api.dto.ClaimDetailResponse;
 import com.claimflow.claim.api.dto.ClaimResponse;
 import com.claimflow.claim.api.dto.DocumentResponse;
 import com.claimflow.claim.api.dto.DocumentSubmitRequest;
 import com.claimflow.claim.application.ClaimService;
 import com.claimflow.claim.application.IdempotencyService;
-import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimDocument;
 import com.claimflow.common.response.ApiResponse;
 
@@ -48,9 +48,8 @@ public class ClaimController {
     }
 
     @GetMapping("/{claimNo}")
-    public ApiResponse<ClaimResponse> get(@PathVariable String claimNo) {
-        Claim claim = claimService.getClaim(claimNo);
-        return ApiResponse.success(ClaimResponse.from(claim));
+    public ApiResponse<ClaimDetailResponse> get(@PathVariable String claimNo) {
+        return ApiResponse.success(ClaimDetailResponse.from(claimService.getClaimDetail(claimNo)));
     }
 
     @PostMapping("/{claimNo}/documents")

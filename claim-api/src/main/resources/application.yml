@@ -19,5 +19,9 @@ mybatis:
     # 기본값 OTHER는 Oracle 드라이버가 거부한다(ORA-17004). approved_amount처럼 null을 넣는 컬럼 때문에 필요하다.
     jdbc-type-for-null: "NULL"
 
+# 주민번호 암호화 키. 기본값을 비워 두어, 빠뜨리면 이유를 알려 주는 오류로 시작이 멈춘다.
+pii:
+  encryption-key: ${PII_ENCRYPTION_KEY:}
+
 server:
   port: ${SERVER_PORT:8080}

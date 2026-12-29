@@ -2,6 +2,8 @@ package com.claimflow.claim.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Tag;
@@ -14,6 +16,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.oracle.OracleContainer;
@@ -39,6 +43,14 @@ abstract class IntegrationTestSupport {
 
     @Autowired
     JdbcClient jdbcClient;
+
+    // 키를 코드에 적지 않도록 실행할 때마다 새로 만든다. 로컬 .env의 키보다 우선한다.
+    @DynamicPropertySource
+    static void encryptionKey(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        registry.add("pii.encryption-key", () -> Base64.getEncoder().encodeToString(key));
+    }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class OracleConfig {

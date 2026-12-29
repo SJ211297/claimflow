@@ -1,4 +1,9 @@
+// 여러 앱이 함께 쓰는 공통 기능: 응답 형식, 개인정보 마스킹(JSON, 로그), 암호화.
 dependencies {
-    // 공통 응답 포맷(ApiResponse)만 담당하는 순수 Java 모듈. 외부 프레임워크 의존 없음.
-    testImplementation 'org.junit.jupiter:junit-jupiter'
+    // @Masked가 JSON으로 바뀔 때 동작한다.
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    // 로그 마스킹 레이아웃이 Logback을 확장한다.
+    implementation 'ch.qos.logback:logback-classic'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
