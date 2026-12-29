@@ -14,7 +14,7 @@
 |---|---|
 | 청구 접수·심사 API | ✅ 완료 |
 | CI (GitHub Actions) | ✅ 완료 |
-| 지급 정산 배치 | ⬜ 예정 |
+| 지급 정산 배치 | ✅ 완료 |
 | 외부 서류 연계 (Outbox) | ⬜ 예정 |
 | 마스킹·감사 로그 공통 모듈 | ⬜ 예정 |
 | 심사자 화면 (React) | ⬜ 예정 |
@@ -48,11 +48,38 @@ curl -X POST http://localhost:8080/api/v1/claims \
   -d '{"policyId": 1, "claimAmount": 500000}'
 ```
 
+### 지급 정산 배치
+
+승인된 청구를 모두 지급 처리하고 종료합니다. 이미 성공한 정산일로 다시 실행하면 거절합니다.
+
+```bash
+./gradlew :claim-batch:bootRun "--args=--job=paymentSettlement settlementDate=2026-12-29"
+```
+
 ### 테스트
 
 ```bash
 ./gradlew test              # 단위 테스트 (Docker 불필요)
 ./gradlew integrationTest   # 실제 Oracle을 띄우는 통합 테스트 (Docker 필요)
+```
+
+## 성능 측정
+
+승인된 청구 50만 건을 정산하는 데 평균 26.2초가 걸렸습니다(초당 약 1만 9천 건).
+
+| | 1회 | 2회 | 3회 | 평균 |
+|---|---|---|---|---|
+| 정산 (읽기 + 상태 변경·지급 내역·이력 저장) | 24.7초 | 25.3초 | 28.5초 | 26.2초 |
+| 50만 건 읽기: 키셋 (사용 중) | 1.4초 | 1.3초 | 1.3초 | 1.3초 |
+| 50만 건 읽기: OFFSET (비교용) | 37.7초 | 34.2초 | 37.0초 | 36.3초 |
+
+- 환경: GitHub Actions 서버(CPU 4개, 메모리 15GB)에서 앱과 Oracle Free 컨테이너를 함께 실행. 매번 새 서버와 빈 DB에서 측정
+- 조건: 배치 최대 힙 256MB, 1,000건씩 처리. 읽기 비교는 DB 캐시를 채운 뒤 측정
+- 정산 후 지급 건수, 금액, 이력이 50만 건 모두 맞는지 함께 검증
+- 측정 기록: [GitHub Actions 실행 결과](https://github.com/SJ211297/claimflow/actions/runs/52456543257)
+
+```bash
+./gradlew :claim-batch:benchmark   # Docker 필요
 ```
 
 ## 트러블슈팅
