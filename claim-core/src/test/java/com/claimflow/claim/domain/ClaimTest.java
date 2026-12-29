@@ -149,6 +149,26 @@ class ClaimTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void 병원_서류는_심사중에도_받지만_심사가_끝나면_받지_않는다() {
+        Claim claim = Claim.receive("CL-TEST-000011", 1L, BigDecimal.valueOf(500_000));
+        assertThat(claim.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isPresent();
+        claim.requestDocuments("REVIEWER-1", "진단서 누락");
+        assertThat(claim.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isPresent();
+        claim.startReview("REVIEWER-1");
+        assertThat(claim.receiveHospitalDocument(DocumentType.DIAGNOSIS)).get()
+                .extracting(ClaimDocument::source).isEqualTo(DocumentSource.HOSPITAL);
+
+        claim.approve("REVIEWER-1", BigDecimal.valueOf(500_000), COVERAGE);
+        assertThat(claim.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isEmpty();
+        claim.markAsPaid("BATCH", "지급 완료");
+        assertThat(claim.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isEmpty();
+
+        Claim rejected = underReview(500_000);
+        rejected.reject("REVIEWER-1", "약관상 보장 대상 아님");
+        assertThat(rejected.receiveHospitalDocument(DocumentType.DIAGNOSIS)).isEmpty();
+    }
+
     private static Claim underReview(long claimAmount) {
         Claim claim = Claim.receive("CL-TEST-000010", 1L, BigDecimal.valueOf(claimAmount));
         claim.startReview("REVIEWER-1");

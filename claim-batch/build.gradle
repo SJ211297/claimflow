@@ -9,10 +9,14 @@ dependencies {
     implementation project(':claim-core')
 
     implementation 'org.springframework.boot:spring-boot-starter-batch'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // 병원 API 호출용(RestClient, JSON). 서버 기능은 필요 없어 starter-web을 쓰지 않는다.
+    implementation 'org.springframework.boot:spring-boot-starter-json'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:oracle-free'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
 }
 
 // 대용량 성능 측정. 오래 걸리므로 check에 포함하지 않는다. 예: ./gradlew :claim-batch:benchmark -Pcount=10000

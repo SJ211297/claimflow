@@ -35,3 +35,18 @@ settlement:
 
 dummy-data:
   batch-size: 10000
+
+hospital:
+  base-url: ${HOSPITAL_URL:http://localhost:8090}
+  connect-timeout: 2s
+  read-timeout: 3s
+
+outbox:
+  poll-interval: 5s
+  batch-size: 20
+  # 맡은 이벤트를 다른 워커가 건드리지 않는 시간. 병원 호출 제한 시간(2초 + 3초)보다 넉넉히 길어야 한다.
+  lease: 60s
+  # 10초, 20초, 40초... 로 늘어나고 최대 10분. 8번 모두 실패하면(약 20분) FAILED로 남긴다.
+  max-attempts: 8
+  base-delay: 10s
+  max-delay: 10m
