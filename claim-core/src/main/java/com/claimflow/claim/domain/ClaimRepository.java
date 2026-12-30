@@ -19,6 +19,8 @@ public interface ClaimRepository {
     /** 고객이 가진 모든 계약의 청구를 최근에 접수된 것부터 조회한다. */
     List<Claim> findByCustomerId(long customerId, long offset, int limit);
 
+    int countByCustomerIdSince(long customerId, LocalDateTime since);
+
     /** 해당 상태의 청구 중 id가 afterId보다 큰 것을 id 순으로 조회한다. 전체를 훑는 배치용 키셋 조회. */
     List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit);
 

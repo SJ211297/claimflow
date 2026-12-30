@@ -1,8 +1,13 @@
 # 누구나 써 볼 수 있게 공개하는 서버용 설정. 켤 때와 매일 새벽에 청구 데이터를 모두 지우고 다시 만든다.
+# 누구나 접수할 수 있으므로 DB가 가득 차지 않게 막는다. 여러 방문자가 같은 고객 계정을 함께 쓴다.
+claim:
+  daily-limit-per-customer: 100
+
 demo:
   # 이 DB 계정으로 접속했을 때만 데이터를 지운다. 개발용 계정과 반드시 달라야 한다.
   database-user: CLAIMFLOW_DEMO
   reset-cron: "0 0 4 * * *"
   # 로그인 화면에 공개하는 계정. 나머지 계정은 DEMO_USER_PASSWORD를 쓰며 공개하지 않는다.
-  public-username: reviewer1
+  public-customer: customer1
+  public-reviewer: reviewer1
   public-password: ${DEMO_PUBLIC_PASSWORD:}

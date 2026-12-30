@@ -1,6 +1,7 @@
 package com.claimflow.claim.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,13 +48,15 @@ class DemoDataIntegrationTest extends IntegrationTestSupport {
 
     @Test
     void 안내한_계정으로만_로그인되고_관리자_계정은_열리지_않는다() throws Exception {
-        mockMvc.perform(get("/api/v1/auth/demo-account"))
+        mockMvc.perform(get("/api/v1/auth/demo-accounts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.username").value(REVIEWER))
-                .andExpect(jsonPath("$.data.password").value(PUBLIC_PASSWORD));
+                .andExpect(jsonPath("$.data[*].username", contains(CUSTOMER, REVIEWER)))
+                .andExpect(jsonPath("$.data[*].role", contains("CUSTOMER", "REVIEWER")))
+                .andExpect(jsonPath("$.data[*].password", contains(PUBLIC_PASSWORD, PUBLIC_PASSWORD)));
 
+        login(CUSTOMER, PUBLIC_PASSWORD).andExpect(status().isOk());
         login(REVIEWER, PUBLIC_PASSWORD).andExpect(status().isOk());
-        for (String other : List.of(ADMIN, "reviewer2", CUSTOMER)) {
+        for (String other : List.of(ADMIN, "reviewer2", OTHER_CUSTOMER)) {
             login(other, PUBLIC_PASSWORD).andExpect(status().isUnauthorized());
         }
         login(ADMIN, PASSWORD).andExpect(status().isOk());

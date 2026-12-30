@@ -54,9 +54,10 @@ class DemoDataResetterTest {
     void 공개_비밀번호가_없거나_관리자와_같으면_시작하지_않는다() {
         DemoConfig config = new DemoConfig();
 
-        assertThatThrownBy(() -> config.demoAccount("reviewer1", "", "private")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> config.demoAccount("reviewer1", "same", "same")).isInstanceOf(IllegalStateException.class);
-        assertThat(config.demoAccount("reviewer1", "public", "private").password()).isEqualTo("public");
+        assertThatThrownBy(() -> config.demoAccounts("customer1", "reviewer1", "", "private")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> config.demoAccounts("customer1", "reviewer1", "same", "same")).isInstanceOf(IllegalStateException.class);
+        assertThat(config.demoAccounts("customer1", "reviewer1", "public", "private").items())
+                .extracting(DemoAccount::password).containsExactly("public", "public");
     }
 
     @Test

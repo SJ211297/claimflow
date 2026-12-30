@@ -47,6 +47,11 @@ public class ClaimRepositoryImpl implements ClaimRepository {
     }
 
     @Override
+    public int countByCustomerIdSince(long customerId, LocalDateTime since) {
+        return claimMapper.countByCustomerIdSince(customerId, since);
+    }
+
+    @Override
     public List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit) {
         return claimMapper.findByStatusAfterId(status.name(), afterId, limit).stream().map(this::toDomain).toList();
     }

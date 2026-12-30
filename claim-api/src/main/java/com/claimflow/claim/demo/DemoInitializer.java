@@ -21,14 +21,14 @@ class DemoInitializer implements ApplicationRunner {
 
     private final DemoDataResetter resetter;
     private final DemoDataMapper mapper;
-    private final DemoAccount account;
+    private final DemoAccounts accounts;
     private final PasswordEncoder passwordEncoder;
 
-    DemoInitializer(DemoDataResetter resetter, DemoDataMapper mapper, DemoAccount account,
+    DemoInitializer(DemoDataResetter resetter, DemoDataMapper mapper, DemoAccounts accounts,
                     PasswordEncoder passwordEncoder) {
         this.resetter = resetter;
         this.mapper = mapper;
-        this.account = account;
+        this.accounts = accounts;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -36,7 +36,8 @@ class DemoInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         reset();
         // 환경변수를 바꾸고 다시 켜도 화면에 보이는 비밀번호와 항상 같게 한다. 다른 계정은 DemoPasswordInitializer가 채운다.
-        mapper.updatePassword(account.username(), passwordEncoder.encode(account.password()));
+        accounts.items().forEach(account ->
+                mapper.updatePassword(account.username(), passwordEncoder.encode(account.password())));
     }
 
     @Scheduled(cron = "${demo.reset-cron}", zone = "Asia/Seoul")
