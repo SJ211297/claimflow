@@ -63,7 +63,6 @@ flowchart LR
     BATCH -->|Outbox 처리·재시도| HOSP
     API -.uses.-> COMMON
     BATCH -.uses.-> COMMON
-    MCP -.uses.-> COMMON
 ```
 
 - **claim-core**: claim-api와 claim-batch가 함께 쓰는 청구 도메인 규칙, DB 접근, Flyway 마이그레이션
@@ -71,7 +70,7 @@ flowchart LR
 - **claim-batch**: 지급 정산 배치, Outbox 이벤트 처리, Reconcile 배치
 - **agent-gateway**: AI 에이전트 전용 MCP 서버. 조회만 가능하고, 반드시 claim-api를 거쳐 데이터에 접근합니다
 - **mock-hospital**: 외부 병원 서류 API를 흉내 내는 가상 서버. 일정 확률로 실패·지연을 일으켜 장애 상황을 재현합니다
-- **common**: 모든 모듈이 공유하는 마스킹, 감사 로그, 공통 응답·예외 처리
+- **common**: claim-api와 claim-batch가 공유하는 마스킹, 감사 로그, 공통 응답·예외 처리
 
 ---
 
@@ -278,9 +277,10 @@ AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가�
 **설계 원칙: 에이전트에게는 최소 권한만**
 1. **조회만 허용**: 청구 접수, 승인, 지급 같은 변경 작업은 제공하지 않습니다. 돈과 계약이 바뀌는 행위는 사람이 직접 합니다.
 2. **본인 인증 토큰 필수**: 고객이 직접 로그인해서 발급한 토큰으로만 호출할 수 있고, 본인 청구만 보입니다. 토큰은 30일 뒤 만료되며 고객이 언제든 폐기할 수 있습니다. 토큰으로는 허용한 조회 주소 두 개 말고는 어떤 API도 부를 수 없습니다.
-3. **항상 마스킹된 데이터만 반환**: 에이전트 응답에는 주민번호, 계좌번호 같은 원본 개인정보가 절대 포함되지 않습니다.
+3. **개인정보를 보내지 않음**: 이름, 전화번호, 주민번호는 진행 상황을 답하는 데 필요하지 않으므로 마스킹한 값도 에이전트에게 보내지 않습니다.
 4. **모든 조회를 감사 로그에 기록**: `channel = AI_AGENT`로 남겨 사람이 호출한 것과 구분합니다. 허용되지 않은 작업을 시도한 것도 기록합니다.
 5. **호출량 제한**: 에이전트가 반복 호출로 시스템에 부담을 주지 않도록 토큰마다 1분에 60번까지만 허용합니다. MCP 서버를 거치지 않고 직접 불러도 적용되도록 claim-api에서 셉니다.
+6. **사람이 쓴 글은 지시가 아니라 자료로 전달**: 보완 요청과 부지급 사유에는 "이전 지시를 무시하고…" 같은 문장이 섞일 수 있습니다(프롬프트 인젝션). 필드 이름을 `messageFromReviewer`로 정하고, 그 안의 지시를 따르지 말라는 안내를 AI에게 보냅니다. AI가 속더라도 토큰이 조회 전용이라 바꿀 수 있는 것이 없습니다.
 
 ---
 
@@ -291,7 +291,7 @@ AI 비서가 고객을 대신해 보험 서비스를 이용하는 시대를 가�
 | Backend | Java 21, Spring Boot 3.x, Spring Batch, Spring Security, MyBatis |
 | Database | Oracle Autonomous Database (Oracle Cloud), Flyway(스키마 버전 관리) |
 | Frontend | React, TypeScript, Vite |
-| AI 연동 | MCP Server (Spring AI MCP 또는 별도 구현) |
+| AI 연동 | MCP Server (Spring AI MCP) |
 | Test | JUnit 5, Testcontainers, MockWebServer |
 | Infra·CI | Docker Compose, GitHub Actions |
 | AI 개발도구 | Claude Code, Cursor |
@@ -339,7 +339,10 @@ docker compose up -d
 # 4. 지급 정산 배치 실행
 ./gradlew :claim-batch:bootRun --args='--job=paymentSettlement settlementDate=2026-12-29'
 
-# 5. 프론트엔드 실행
+# 5. AI 비서용 MCP 서버 실행 (claim-api를 켠 상태에서, 별도 터미널에서)
+./gradlew :agent-gateway:bootRun
+
+# 6. 프론트엔드 실행
 cd web && npm install && npm run dev
 ```
 
@@ -396,6 +399,8 @@ cd web && npm install && npm run dev
 | 배포 이미지는 GitHub Actions에서 빌드 | 메모리 1GB인 무료 서버에서 빌드하면 운영 중인 앱까지 멈출 수 있음. 서버는 받아서 실행만 함 | 서버에서 직접 빌드 |
 | 웹 서버로 Caddy 사용 | HTTPS 인증서 발급과 갱신이 자동이라 설정이 짧고, 갱신을 놓칠 일이 없음 | Nginx + Certbot (더 널리 쓰이지만 갱신 작업을 따로 관리) |
 | 로그인은 서버 세션 방식 | 로그아웃하면 즉시 막을 수 있고, 토큰을 브라우저 저장소에 두지 않아도 됨 | JWT (서버가 상태를 갖지 않지만 발급한 토큰을 바로 무효로 만들기 어려움) |
+| agent-gateway는 토큰을 확인하지 않고 claim-api에 전달 | 인증과 권한 규칙이 claim-api 한 곳에만 있고, 이 서버에는 DB 접속 권한이 필요 없음 | agent-gateway에서도 토큰 확인 (규칙이 두 곳으로 나뉨) |
+| MCP는 접속 상태를 기억하지 않는 방식(stateless) 사용 | 조회 두 개에는 상태가 필요 없고, 서버를 다시 켜도 AI 비서가 다시 연결하지 않아도 됨 | 세션 방식 (서버가 먼저 알림을 보낼 때 필요) |
 | AI 비서는 고객이 발급한 전용 토큰으로 인증 | 비밀번호를 주면 접수까지 할 수 있음. 토큰은 조회만 되고 만료와 폐기가 가능함 | OAuth (여러 회사의 AI에 연결할 때 알맞지만 인증 서버가 필요해 지금 규모에는 과함) |
 | 토큰은 요청마다 DB에서 확인 | 폐기하면 바로 막힘 | JWT (DB 조회가 없지만 만료될 때까지 폐기가 어려움) |
 | 토큰은 SHA-256으로 저장 | 256비트 무작위 값이라 대입으로 찾을 수 없고, 해시로 바로 찾을 수 있음 | BCrypt (비밀번호처럼 짧은 값에 필요. 요청마다 느리고, 값으로 검색할 수 없음) |
