@@ -56,10 +56,10 @@ export function get<T>(path: string): Promise<T> {
   return request<T>(path);
 }
 
-export function post<T>(path: string, body?: unknown): Promise<T> {
+export function post<T>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   return request<T>(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -74,13 +74,14 @@ export async function login(username: string, password: string): Promise<LoginUs
 }
 
 export interface DemoAccount {
+  role: LoginUser['role'];
   username: string;
   password: string;
 }
 
-/** 공개용 서버가 아니면 null이다. */
-export function fetchDemoAccount(): Promise<DemoAccount | null> {
-  return get('/auth/demo-account');
+/** 공개용 서버가 아니면 비어 있다. */
+export function fetchDemoAccounts(): Promise<DemoAccount[]> {
+  return get('/auth/demo-accounts');
 }
 
 export async function logout(): Promise<void> {

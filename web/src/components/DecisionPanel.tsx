@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 
 import { post } from '../api';
 import { approvalError, type ClaimStatus, type ReviewDetail, won } from '../claim';
+import { AmountInput } from './AmountInput';
 
 interface Action {
   to: ClaimStatus;
@@ -103,16 +104,7 @@ export function DecisionPanel({ claim, onDone, onError }: Props) {
         {needsAmount && (
           <div className="field">
             <label htmlFor="amount">승인 금액(원)</label>
-            <input
-              id="amount"
-              className="num"
-              inputMode="numeric"
-              autoComplete="off"
-              value={amount === 0 ? '' : amount.toLocaleString('ko-KR')}
-              onChange={(e) => setAmount(Number(e.target.value.replace(/\D/g, '').slice(0, 13)))}
-              aria-invalid={error !== null}
-              aria-describedby="amount-help"
-            />
+            <AmountInput id="amount" value={amount} onChange={setAmount} invalid={error !== null} />
             <p id="amount-help" className="help num">
               최대 {won(claim.approvalLimit)}{' '}
               <button type="button" className="link" onClick={() => setAmount(claim.approvalLimit)}>
