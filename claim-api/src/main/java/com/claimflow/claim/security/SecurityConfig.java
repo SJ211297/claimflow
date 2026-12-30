@@ -10,7 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
  * 세션 쿠키로 로그인을 유지한다. 브라우저가 쿠키를 자동으로 보내는 점을 악용하는 CSRF 공격을 막기 위해,
@@ -64,7 +64,7 @@ public class SecurityConfig {
                         .successHandler(handler::loginSucceeded)
                         .failureHandler(handler::loginFailed))
                 .addFilterBefore(
-                        new LoginAttemptFilter(new AntPathRequestMatcher(LOGIN_URL, "POST"), limiter, handler),
+                        new LoginAttemptFilter(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_URL), limiter, handler),
                         UsernamePasswordAuthenticationFilter.class)
                 .logout(logout -> logout
                         .logoutUrl("/api/v1/auth/logout")

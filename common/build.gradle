@@ -7,7 +7,7 @@ dependencies {
 
     // 감사 로그: @Audited 메서드를 감싸고(AOP) DB에 저장한다.
     implementation 'org.springframework.boot:spring-boot-starter-aop'
-    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.5'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
