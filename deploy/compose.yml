@@ -44,5 +44,22 @@ services:
       start_period: 5m
       start_interval: 5s
 
+  # AI 비서가 접속하는 조회 전용 서버. 비밀번호나 DB 접속 정보를 주지 않는다.
+  agent:
+    <<: *common
+    image: ghcr.io/sj211297/claimflow-agent:${IMAGE_TAG:-latest}
+    # 메모리가 모자라면 이 서버만 다시 시작되고 화면과 API는 영향을 받지 않게 한다.
+    mem_limit: 220m
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Duser.timezone=Asia/Seoul
+      CLAIM_API_URL: http://api:8080
+    healthcheck:
+      # 토큰 없이는 401이 정상이라 포트가 열렸는지만 본다.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8100"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5m
+      start_interval: 5s
+
 volumes:
   caddy-data:

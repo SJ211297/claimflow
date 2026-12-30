@@ -64,6 +64,10 @@ export function post<T>(path: string, body?: unknown, headers: Record<string, st
   });
 }
 
+export function del(path: string): Promise<void> {
+  return request(path, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrfToken } });
+}
+
 export async function fetchMe(): Promise<LoginUser> {
   return keepToken(await request('/auth/me'));
 }

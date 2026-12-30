@@ -33,5 +33,20 @@ check "세션 쿠키는 HTTPS로만 보낸다" "$headers" "; Secure"
 check "내 청구 목록이 보인다" "$(req -b "$cookies" "https://$host/api/v1/claims")" '"claimNo"'
 check "고객은 심사 목록을 볼 수 없다" "$(req -b "$cookies" -o /dev/null -w '%{http_code}' "https://$host/api/v1/review/claims")" 403
 
+mcp() {
+  req "https://$host/mcp" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${@:2}" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":{}}}"
+}
+csrf=$(req -b "$cookies" "https://$host/api/v1/auth/me" | jq -r .data.csrfToken)
+token=$(req -b "$cookies" -H "X-CSRF-TOKEN: $csrf" -H 'Content-Type: application/json' \
+  -d '{"name": "점검"}' "https://$host/api/v1/agent-tokens" | jq -r .data.token)
+check "토큰이 없으면 AI 비서도 접속할 수 없다" "$(mcp get_my_claims -o /dev/null -w '%{http_code}')" 401
+check "AI 비서가 내 청구를 조회한다" "$(mcp get_my_claims -H "Authorization: Bearer $token")" 'CL-'
+check "AI 비서는 접수할 수 없다" "$(req -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" "https://$host/api/v1/claims")" 403
+for id in $(req -b "$cookies" "https://$host/api/v1/agent-tokens" | jq '.data[] | select(.name == "점검") | .id'); do
+  req -o /dev/null -X DELETE -b "$cookies" -H "X-CSRF-TOKEN: $csrf" "https://$host/api/v1/agent-tokens/$id"
+done
+check "연결을 끊으면 바로 막힌다" "$(mcp get_my_claims -H "Authorization: Bearer $token")" '"isError":true'
+
 check "심사자 체험 계정으로 로그인된다" "$(login REVIEWER)" " 200"
 check "심사 목록이 보인다" "$(req -b "$cookies" "https://$host/api/v1/review/claims?status=UNDER_REVIEW")" '"status":"UNDER_REVIEW"'

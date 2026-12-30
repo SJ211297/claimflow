@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth';
 import { ClaimDetailPage } from './pages/ClaimDetailPage';
 import { ClaimListPage } from './pages/ClaimListPage';
+import { AgentPage } from './pages/customer/AgentPage';
 import { MyClaimPage } from './pages/customer/MyClaimPage';
 import { MyClaimsPage } from './pages/customer/MyClaimsPage';
 import { NewClaimPage } from './pages/customer/NewClaimPage';
@@ -38,6 +39,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<MyClaimsPage />} />
           <Route path="/new" element={<NewClaimPage />} />
+          <Route path="/agent" element={<AgentPage />} />
           <Route path="/claims/:claimNo" element={<MyClaimPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

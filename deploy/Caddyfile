@@ -17,6 +17,14 @@
 		reverse_proxy api:8080
 	}
 
+	# AI 비서가 접속하는 MCP 서버. 조회 요청은 짧으므로 큰 본문으로 메모리를 채우지 못하게 막는다.
+	handle /mcp {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy agent:8100
+	}
+
 	# 파일 이름에 내용의 해시가 들어 있어 오래 저장해도 된다.
 	handle /assets/* {
 		root * /srv

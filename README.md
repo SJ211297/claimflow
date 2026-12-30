@@ -12,6 +12,13 @@
 
 모두 가상 데이터이며 매일 새벽 4시에 처음 상태로 돌아갑니다. 공개 서버에는 정산 배치와 병원 서류 연계를 올리지 않아, 새로 접수한 청구는 승인까지만 진행됩니다.
 
+AI 비서로도 써 볼 수 있습니다. 고객으로 들어가 "AI 비서에게 진행 상황 물어보기"에서 토큰을 만들면 연결 명령어가 나옵니다. Claude Code를 연결해 실제로 물어본 결과입니다.
+
+> **질문**: 내 보험금 청구 어떻게 됐어? 가장 최근 것부터 3건만 짧게 알려줘.
+>
+> **답변**: 최근 3건 모두 12월 30일에 접수됐고, 아직 지급이 결정된 건은 없습니다.
+> 1. CL-20261230-000047 (184,300원): 서류 보완 요청. 심사 담당자가 입퇴원 확인서를 내 달라고 했습니다. ClaimFlow 화면에서 직접 제출하셔야 심사가 이어집니다. (이하 생략)
+
 **고객 화면**
 
 | 내 청구 | 청구하기 | 진행 과정 |
@@ -43,7 +50,7 @@
 | 심사자 화면 (React) | ✅ 완료 |
 | 외부 공개 배포 (Docker, HTTPS) | ✅ 완료 |
 | 고객 화면 (React) | ✅ 완료 |
-| AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
+| AI 비서용 조회 서버 (MCP) | ✅ 완료 |
 
 설계 의도와 전체 계획은 [docs/DESIGN.md](docs/DESIGN.md)에 정리했습니다.
 
@@ -51,6 +58,7 @@
 
 - Java 21 · Spring Boot 3 · MyBatis · Oracle Database · Flyway · JUnit 5 · Testcontainers
 - React · TypeScript · Vite · Vitest
+- Spring AI (MCP 서버)
 - Docker · Caddy · GitHub Actions · Oracle Cloud
 
 ## 실행 방법
@@ -122,6 +130,20 @@ npm run dev
 ./gradlew :claim-batch:bootRun "--args=--job=reconcileOutbox"
 ```
 
+### AI 비서 연결
+
+`claim-api`를 켜 둔 채 MCP 서버를 다른 터미널에서 실행합니다.
+
+```bash
+./gradlew :agent-gateway:bootRun
+```
+
+화면에서 고객 계정으로 로그인해 "AI 비서에게 진행 상황 물어보기"에서 토큰을 만들고, 화면에 나온 명령어로 Claude Code에 연결합니다. 토큰으로는 내 청구 조회만 할 수 있고, 언제든 연결을 끊을 수 있습니다.
+
+```bash
+claude mcp add --transport http claimflow http://localhost:3000/mcp --header "Authorization: Bearer <토큰>"
+```
+
 ### 테스트
 
 ```bash
@@ -132,11 +154,12 @@ cd web && npm test          # 화면 테스트
 
 ## 배포
 
-`main`에 머지하면 GitHub Actions가 API와 화면의 Docker 이미지를 만들고, 임시 Oracle과 함께 띄워 로그인과 목록 조회까지 확인한 뒤 ghcr.io에 올립니다. 메모리 1GB인 서버에서는 빌드하지 않고 이미지를 받아 실행만 합니다.
+`main`에 머지하면 GitHub Actions가 API, 화면, MCP 서버의 Docker 이미지를 만들고, 임시 Oracle과 함께 띄워 로그인, 목록 조회, AI 비서의 조회까지 확인한 뒤 ghcr.io에 올립니다. 메모리 1GB인 서버에서는 빌드하지 않고 이미지를 받아 실행만 합니다.
 
 ```text
 브라우저 ── HTTPS ──> Caddy ──┬── 화면 파일
-                              └── /api ──> claim-api ──> Oracle Autonomous DB
+AI 비서 ─┘                    ├── /api ──> claim-api ──> Oracle Autonomous DB
+                              └── /mcp ──> agent-gateway ──> claim-api
 ```
 
 서버에서 새 버전을 반영하는 명령어입니다. 설정은 [deploy/compose.yml](deploy/compose.yml)에, 필요한 환경변수는 [deploy/.env.example](deploy/.env.example)에 있습니다.
@@ -146,7 +169,7 @@ sudo docker compose pull
 sudo docker compose up -d
 ```
 
-서버 메모리를 아끼기 위해 데모에는 API와 화면만 올렸습니다. 정산 배치와 병원 연계 워커는 로컬에서 실행할 수 있고, 데모의 지급 내역과 병원 서류는 미리 만들어 둔 데이터입니다.
+서버 메모리를 아끼기 위해 데모에는 화면, API, MCP 서버만 올렸습니다. 정산 배치와 병원 연계 워커는 로컬에서 실행할 수 있고, 데모의 지급 내역과 병원 서류는 미리 만들어 둔 데이터입니다.
 
 ## 성능 측정
 

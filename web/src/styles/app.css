@@ -120,7 +120,15 @@ tbody a::after { content: ''; position: absolute; inset: 0; }
 .narrow > .panel { margin-top: 20px; }
 .narrow legend { font-weight: 600; }
 .narrow .choice { padding: 10px 12px; }
-.narrow .list-head { align-items: center; margin-bottom: 20px; }
+.narrow .list-head { align-items: center; }
+.agent-link { margin-bottom: 12px; }
+.agent-link a { display: inline-flex; align-items: center; min-height: var(--control-height); }
+.lead { margin: 12px 0 20px; }
+.issued { display: grid; gap: 12px; margin-bottom: 16px; }
+.issued code { padding: 12px; background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-field); font-size: 14px; word-break: break-all; }
+.tokens li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.tokens li + li { border-top: 1px solid var(--line-row); }
+.tokens .button { flex: none; width: auto; }
 .cards { display: grid; gap: 12px; }
 .cards a { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 16px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--ink); text-decoration: none; }
 .cards a:hover { border-color: var(--primary); }

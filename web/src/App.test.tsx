@@ -340,6 +340,47 @@ describe('고객 화면', () => {
     expect(screen.queryByRole('button', { name: '서류 제출' })).toBeNull();
   });
 
+  it('AI 비서용 토큰을 만들면 연결 명령어를 한 번 보여 주고, 끊으면 목록에서 사라진다', async () => {
+    const token = { id: 7, name: '내 노트북', expiresAt: '2027-01-29T10:00:00', lastUsedAt: null };
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/agent-tokens': [ok([]), ok({ token: 'cfa_secret' }), ok([token]), ok([])],
+      '/api/v1/agent-tokens/7': [ok(null)],
+    });
+    vi.stubGlobal('confirm', () => true);
+    const user = open('/agent');
+
+    await screen.findByText('연결한 AI 비서가 없습니다.');
+    await user.click(screen.getByRole('button', { name: '토큰 만들기' }));
+    expect(screen.getByRole('alert').textContent).toBe('이름을 입력해 주세요.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await user.type(screen.getByLabelText('이름'), ' 내 노트북 {Enter}');
+    expect((await screen.findByText(/claude mcp add/)).textContent).toContain('/mcp --header "Authorization: Bearer cfa_secret"');
+    expect(fetchMock.mock.calls[2][1]!.body).toBe('{"name":"내 노트북"}');
+
+    await user.click(await screen.findByRole('button', { name: '내 노트북 연결 끊기' }));
+    expect(await screen.findByText('연결한 AI 비서가 없습니다.')).toBeTruthy();
+    expect(fetchMock.mock.calls[4][1]).toMatchObject({ method: 'DELETE', headers: { 'X-CSRF-TOKEN': 'token-2' } });
+  });
+
+  it('토큰을 더 만들 수 없으면 이유를 보여 주고, 끊기를 취소하면 요청하지 않는다', async () => {
+    const token = { id: 7, name: '내 노트북', expiresAt: '2027-01-29T10:00:00', lastUsedAt: '2026-12-30T09:00:00' };
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/agent-tokens': [ok([token]), fail(422, '토큰은 5개까지 만들 수 있습니다.')],
+    });
+    vi.stubGlobal('confirm', () => false);
+    const user = open('/agent');
+
+    await user.click(await screen.findByRole('button', { name: '내 노트북 연결 끊기' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await user.type(screen.getByLabelText('이름'), '하나 더{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toBe('토큰은 5개까지 만들 수 있습니다.');
+    expect(screen.queryByText(/claude mcp add/)).toBeNull();
+  });
+
   type Call = [url: string, init?: RequestInit];
   const claimPosts = (fetchMock: ReturnType<typeof mockServer>) =>
     fetchMock.mock.calls.filter(([url]) => url === '/api/v1/claims') as Call[];
