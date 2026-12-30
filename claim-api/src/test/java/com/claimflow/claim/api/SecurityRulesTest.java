@@ -12,6 +12,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,8 +38,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.claimflow.claim.application.ClaimService;
 import com.claimflow.claim.application.IdempotencyService;
 import com.claimflow.claim.domain.Claim;
+import com.claimflow.claim.infrastructure.persistence.AgentTokenOwner;
 import com.claimflow.claim.infrastructure.persistence.UserAccount;
 import com.claimflow.claim.infrastructure.persistence.UserAccountMapper;
+import com.claimflow.claim.security.AgentCallLimiter;
+import com.claimflow.claim.security.AgentTokenService;
 import com.claimflow.claim.security.LoginAttemptLimiter;
 import com.claimflow.claim.security.LoginUser;
 import com.claimflow.claim.security.LoginUserService;
@@ -51,7 +56,8 @@ import com.jayway.jsonpath.JsonPath;
 
 /** 로그인과 권한 규칙을 DB 없이 확인한다. */
 @WebMvcTest
-@Import({SecurityConfig.class, SecurityResponseHandler.class, LoginUserService.class, LoginAttemptLimiter.class})
+@Import({SecurityConfig.class, SecurityResponseHandler.class, LoginUserService.class, LoginAttemptLimiter.class,
+        AgentCallLimiter.class})
 class SecurityRulesTest {
 
     @Autowired
@@ -69,6 +75,8 @@ class SecurityRulesTest {
     AuditLogMapper auditLogMapper;
     @MockitoBean
     AuditTrail auditTrail;
+    @MockitoBean
+    AgentTokenService agentTokenService;
 
     @BeforeEach
     void accounts() {
@@ -92,9 +100,76 @@ class SecurityRulesTest {
             "/api/v1/claims,            REVIEWER, 403",
             "/api/v1/policies,          CUSTOMER, 200",
             "/api/v1/policies,          REVIEWER, 403",
+            "/api/v1/agent-tokens,      CUSTOMER, 200",
+            "/api/v1/agent-tokens,      REVIEWER, 403",
+            "/api/v1/agent-tokens,      ADMIN,    403",
     })
     void 역할에_맞는_API만_쓸_수_있다(String path, UserRole role, int expected) throws Exception {
         mockMvc.perform(get(path).with(user(loginUser(role)))).andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET,    /api/v1/claims,                 200",
+            "GET,    /api/v1/claims/CL-1/documents,  403",
+            "POST,   /api/v1/claims,                 403",
+            "POST,   /api/v1/claims/CL-1/documents,  403",
+            "GET,    /api/v1/policies,               403",
+            "GET,    /api/v1/agent-tokens,           403",
+            "POST,   /api/v1/agent-tokens,           403",
+            "DELETE, /api/v1/agent-tokens/1,         403",
+            "GET,    /api/v1/review/claims,          403",
+            "GET,    /api/v1/admin/audit-logs,       403",
+            "GET,    /api/v1/auth/me,                403",
+            "POST,   /api/v1/auth/login,             403",
+    })
+    void AI_비서_토큰으로는_내_청구_조회만_할_수_있다(HttpMethod method, String path, int expected) throws Exception {
+        validToken();
+
+        mockMvc.perform(request(method, path).header("Authorization", "Bearer good")).andExpect(status().is(expected));
+
+        verify(auditTrail, times(expected == 403 ? 1 : 0))
+                .record("customer1", "AGENT_DENIED", method + " " + path, AuditResult.FAILURE, null);
+    }
+
+    @Test
+    void 토큰을_보내면_심사자로_로그인한_세션이_있어도_AI_비서로만_다룬다() throws Exception {
+        validToken();
+        MockHttpSession session = (MockHttpSession) login("reviewer1", "correct").andReturn().getRequest().getSession(false);
+        String sessionId = session.getId();
+
+        mockMvc.perform(get("/api/v1/review/claims").session(session).header("Authorization", "bearer good"))
+                .andExpect(status().isForbidden());
+
+        // 토큰 요청 때문에 브라우저의 로그인이 풀리면 안 된다.
+        assertThat(session.getId()).isEqualTo(sessionId);
+    }
+
+    @Test
+    void 잘못된_토큰은_401이고_세션을_만들지_않는다() throws Exception {
+        ResultActions result = mockMvc.perform(get("/api/v1/claims").header("Authorization", "Bearer bad"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer"))
+                .andExpect(jsonPath("$.error.code").value("INVALID_AGENT_TOKEN"));
+
+        assertThat(result.andReturn().getRequest().getSession(false)).isNull();
+    }
+
+    @Test
+    void 토큰_하나로_1분에_60번까지만_부를_수_있다() throws Exception {
+        when(agentTokenService.authenticate("busy")).thenReturn(Optional.of(new AgentTokenOwner(2L, "customer1", 10L)));
+        for (int i = 0; i < 60; i++) {
+            mockMvc.perform(get("/api/v1/claims").header("Authorization", "Bearer busy")).andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/api/v1/claims").header("Authorization", "Bearer busy"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"));
+        verify(claimService, times(60)).findOwnPageWithOneMore(10L, 0, 20);
+    }
+
+    private void validToken() {
+        when(agentTokenService.authenticate("good")).thenReturn(Optional.of(new AgentTokenOwner(1L, "customer1", 10L)));
     }
 
     @Test

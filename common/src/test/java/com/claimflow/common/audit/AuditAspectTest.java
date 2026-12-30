@@ -54,7 +54,7 @@ class AuditAspectTest {
 
     private Sample audited(Sample target) {
         AspectJProxyFactory factory = new AspectJProxyFactory(target);
-        factory.addAspect(new AuditAspect(new AuditTrail(mapper, AuditChannel.WEB), () -> "reviewer1"));
+        factory.addAspect(new AuditAspect(new AuditTrail(mapper, () -> AuditChannel.WEB), () -> "reviewer1"));
         return factory.getProxy();
     }
 

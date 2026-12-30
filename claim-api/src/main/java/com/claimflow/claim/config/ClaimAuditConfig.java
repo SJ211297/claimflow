@@ -6,7 +6,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.claimflow.claim.security.AgentAuthentication;
 import com.claimflow.common.audit.AuditActorProvider;
+import com.claimflow.common.audit.AuditChannel;
+import com.claimflow.common.audit.AuditChannelProvider;
 import com.claimflow.common.audit.AuditConfig;
 
 @Configuration
@@ -20,5 +23,12 @@ public class ClaimAuditConfig {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             return authentication == null ? "anonymous" : authentication.getName();
         };
+    }
+
+    /** 토큰으로 들어왔는지는 필터가 확인한 결과로 판단한다. 요청이 스스로 밝힌 값은 쓰지 않는다. */
+    @Bean
+    AuditChannelProvider auditChannelProvider() {
+        return () -> SecurityContextHolder.getContext().getAuthentication() instanceof AgentAuthentication
+                ? AuditChannel.AI_AGENT : AuditChannel.WEB;
     }
 }

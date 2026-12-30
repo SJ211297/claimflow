@@ -17,6 +17,7 @@
     <delete id="deleteHistories">DELETE FROM claim_status_history</delete>
     <delete id="deleteIdempotencyKeys">DELETE FROM idempotency_key</delete>
     <delete id="deleteOutboxEvents">DELETE FROM outbox_event</delete>
+    <delete id="deleteAgentTokens">DELETE FROM agent_token</delete>
     <delete id="deleteClaims">DELETE FROM claim</delete>
 
     <select id="findActivePolicyIds" resultType="long">

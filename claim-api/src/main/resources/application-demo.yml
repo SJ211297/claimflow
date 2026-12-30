@@ -3,6 +3,10 @@
 claim:
   daily-limit-per-customer: 100
 
+# 방문자들이 고객 계정 하나를 함께 쓰므로 넉넉하게 둔다. 토큰도 새벽에 모두 지운다.
+agent-token:
+  max-active: 100
+
 demo:
   # 이 DB 계정으로 접속했을 때만 데이터를 지운다. 개발용 계정과 반드시 달라야 한다.
   database-user: CLAIMFLOW_DEMO

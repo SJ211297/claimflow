@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 청구 데이터를 모두 지우고 처음 상태로 되돌린다.
+ * 청구 데이터와 AI 비서용 토큰을 모두 지우고 처음 상태로 되돌린다.
  * 한 트랜잭션이라 도중에 접속한 사람에게는 지우기 전이나 새로 채운 뒤의 데이터만 보인다.
  * 감사 로그는 고치거나 지우지 않는다는 원칙에 따라 남겨 둔다.
  */
@@ -36,6 +36,7 @@ class DemoDataResetter {
         mapper.deleteHistories();
         mapper.deleteIdempotencyKeys();
         mapper.deleteOutboxEvents();
+        mapper.deleteAgentTokens();
         mapper.deleteClaims();
         claimWriter.writeAll(LocalDateTime.now());
     }

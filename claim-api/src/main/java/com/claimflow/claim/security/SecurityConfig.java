@@ -2,8 +2,10 @@ package com.claimflow.claim.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -19,13 +21,41 @@ public class SecurityConfig {
 
     private static final String LOGIN_URL = "/api/v1/auth/login";
 
+    /**
+     * 토큰을 보낸 요청(AI 비서)에만 적용하는 규칙. 허용할 조회 두 개만 적고 나머지는 모두 막으므로,
+     * 앞으로 API를 추가해도 AI에게 저절로 열리지 않는다. 쿠키를 쓰지 않아 CSRF 토큰은 필요 없다.
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain agentFilterChain(HttpSecurity http, SecurityResponseHandler handler,
+                                         AgentTokenService tokenService, AgentCallLimiter limiter) throws Exception {
+        return http
+                .securityMatcher(AgentTokenFilter::hasToken)
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.GET, "/api/v1/claims", "/api/v1/claims/*")
+                        .hasRole(AgentAuthentication.ROLE)
+                        .anyRequest().denyAll())
+                .addFilterBefore(new AgentTokenFilter(tokenService, limiter, handler),
+                        UsernamePasswordAuthenticationFilter.class)
+                // 쿠키가 함께 와도 세션을 건드리지 않는다. 기본값은 인증할 때 세션 번호를 바꿔서 브라우저의 로그인이 풀린다.
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        .sessionFixation(fixation -> fixation.none()))
+                .csrf(csrf -> csrf.disable())
+                .logout(logout -> logout.disable())
+                .exceptionHandling(errors -> errors.accessDeniedHandler(handler::agentDenied))
+                .requestCache(cache -> cache.disable())
+                .build();
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityResponseHandler handler,
                                             LoginAttemptLimiter limiter) throws Exception {
         return http
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/demo-accounts").permitAll()
-                        .requestMatchers("/api/v1/claims/**", "/api/v1/policies/**").hasRole(UserRole.CUSTOMER.name())
+                        .requestMatchers("/api/v1/claims/**", "/api/v1/policies/**", "/api/v1/agent-tokens/**")
+                        .hasRole(UserRole.CUSTOMER.name())
                         .requestMatchers("/api/v1/review/**").hasRole(UserRole.REVIEWER.name())
                         .requestMatchers("/api/v1/admin/**").hasRole(UserRole.ADMIN.name())
                         .anyRequest().authenticated())
