@@ -170,6 +170,16 @@ class ClaimTest {
     }
 
     @Test
+    void 고객은_접수와_보완_요청_상태에서만_서류를_낼_수_있다() {
+        for (ClaimStatus status : ClaimStatus.values()) {
+            Claim claim = Claim.reconstruct(1L, "CL-1", 1L, status, BigDecimal.TEN, null, 0L, null);
+            boolean expected = status == ClaimStatus.RECEIVED || status == ClaimStatus.DOC_REQUESTED;
+
+            assertThat(claim.acceptsCustomerDocument()).isEqualTo(expected);
+        }
+    }
+
+    @Test
     void 다음_상태는_실제로_허용되는_전이와_같다() {
         Claim claim = underReview(500_000);
         assertThat(claim.nextStatuses())

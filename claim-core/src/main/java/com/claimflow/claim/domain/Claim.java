@@ -132,12 +132,17 @@ public class Claim {
         return new ClaimTransition(from, to, actor, reason, LocalDateTime.now());
     }
 
+    /** 지금 고객이 서류를 낼 수 있는지. */
+    public boolean acceptsCustomerDocument() {
+        return status == ClaimStatus.RECEIVED || status == ClaimStatus.DOC_REQUESTED;
+    }
+
     /**
      * 서류 제출. 상태는 바꾸지 않는다. 엉뚱한 서류가 와도 심사로 넘어가지 않게,
      * 심사자가 확인한 뒤 startReview로 넘긴다.
      */
     public ClaimDocument submitDocument(DocumentType docType, DocumentSource source) {
-        if (status != ClaimStatus.RECEIVED && status != ClaimStatus.DOC_REQUESTED) {
+        if (!acceptsCustomerDocument()) {
             throw new DocumentNotAcceptedException(status);
         }
         return new ClaimDocument(id, docType, source, LocalDateTime.now());

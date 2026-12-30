@@ -85,6 +85,6 @@ class ClaimServiceTest {
     }
 
     private static Policy policy(String status) {
-        return new Policy(1L, CUSTOMER_ID, status, BigDecimal.valueOf(50_000_000));
+        return new Policy(1L, CUSTOMER_ID, "TEST-01", status, BigDecimal.valueOf(50_000_000));
     }
 }

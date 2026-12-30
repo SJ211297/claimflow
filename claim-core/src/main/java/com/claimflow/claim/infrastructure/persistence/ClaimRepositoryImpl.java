@@ -42,6 +42,11 @@ public class ClaimRepositoryImpl implements ClaimRepository {
     }
 
     @Override
+    public List<Claim> findByCustomerId(long customerId, long offset, int limit) {
+        return claimMapper.findByCustomerId(customerId, offset, limit).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public List<Claim> findByStatusAfterId(ClaimStatus status, long afterId, int limit) {
         return claimMapper.findByStatusAfterId(status.name(), afterId, limit).stream().map(this::toDomain).toList();
     }

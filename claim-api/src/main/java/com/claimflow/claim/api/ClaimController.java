@@ -1,6 +1,8 @@
 package com.claimflow.claim.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -12,11 +14,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.claimflow.claim.api.dto.ClaimCreateRequest;
 import com.claimflow.claim.api.dto.ClaimDetailResponse;
+import com.claimflow.claim.api.dto.ClaimPageResponse;
 import com.claimflow.claim.api.dto.ClaimResponse;
 import com.claimflow.claim.api.dto.DocumentResponse;
 import com.claimflow.claim.api.dto.DocumentSubmitRequest;
@@ -49,6 +53,14 @@ public class ClaimController {
                 () -> ClaimResponse.from(claimService.createClaim(
                         user.getCustomerId(), request.policyId(), request.claimAmount())));
         return ApiResponse.success(response);
+    }
+
+    @GetMapping
+    public ApiResponse<ClaimPageResponse> list(@AuthenticationPrincipal LoginUser user,
+                                               @RequestParam(defaultValue = "0") @Min(0) int page,
+                                               @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ApiResponse.success(ClaimPageResponse.of(
+                claimService.findOwnPageWithOneMore(user.getCustomerId(), page, size), page, size));
     }
 
     @GetMapping("/{claimNo}")
