@@ -2,6 +2,14 @@
 
 보험금 청구부터 지급심사, 지급까지의 흐름을 Spring Boot로 만들어 보고 있는 사이드 프로젝트입니다.
 
+**데모: <https://claimflow-pri.duckdns.org>**
+
+가입 없이 로그인 화면의 "체험 계정으로 로그인" 버튼을 누르면 심사자 화면을 써 볼 수 있습니다. 모두 가상 데이터이며, 승인하거나 부지급 처리한 내용은 매일 새벽 4시에 처음 상태로 돌아갑니다.
+
+| 청구 목록 | 심사 |
+|---|---|
+| ![상태별 청구 목록 화면](docs/images/review-list.png) | ![청구 상세와 승인 금액을 입력하는 화면](docs/images/review-detail.png) |
+
 ## 왜 만들었나
 
 - 실제 프로젝트를 하면서 아쉬웠던 점을 더 깊게 Java/Spring boot로 접해보고 싶었습니다.
@@ -19,6 +27,7 @@
 | 개인정보 암호화·마스킹 | ✅ 완료 |
 | 로그인·감사 로그 | ✅ 완료 |
 | 심사자 화면 (React) | ✅ 완료 |
+| 외부 공개 배포 (Docker, HTTPS) | ✅ 완료 |
 | AI 에이전트용 조회 API (MCP) | ⬜ 예정 |
 
 설계 의도와 전체 계획은 [docs/DESIGN.md](docs/DESIGN.md)에 정리했습니다.
@@ -27,6 +36,7 @@
 
 - Java 21 · Spring Boot 3 · MyBatis · Oracle Database · Flyway · JUnit 5 · Testcontainers
 - React · TypeScript · Vite · Vitest
+- Docker · Caddy · GitHub Actions · Oracle Cloud
 
 ## 실행 방법
 
@@ -104,6 +114,24 @@ npm run dev
 ./gradlew integrationTest   # 실제 Oracle을 띄우는 통합 테스트 (Docker 필요)
 cd web && npm test          # 화면 테스트
 ```
+
+## 배포
+
+`main`에 머지하면 GitHub Actions가 API와 화면의 Docker 이미지를 만들고, 임시 Oracle과 함께 띄워 로그인과 목록 조회까지 확인한 뒤 ghcr.io에 올립니다. 메모리 1GB인 서버에서는 빌드하지 않고 이미지를 받아 실행만 합니다.
+
+```text
+브라우저 ── HTTPS ──> Caddy ──┬── 화면 파일
+                              └── /api ──> claim-api ──> Oracle Autonomous DB
+```
+
+서버에서 새 버전을 반영하는 명령어입니다. 설정은 [deploy/compose.yml](deploy/compose.yml)에, 필요한 환경변수는 [deploy/.env.example](deploy/.env.example)에 있습니다.
+
+```bash
+sudo docker compose pull
+sudo docker compose up -d
+```
+
+서버 메모리를 아끼기 위해 데모에는 API와 화면만 올렸습니다. 정산 배치와 병원 연계 워커는 로컬에서 실행할 수 있고, 데모의 지급 내역과 병원 서류는 미리 만들어 둔 데이터입니다.
 
 ## 성능 측정
 
