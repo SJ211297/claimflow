@@ -1,5 +1,9 @@
-# CI에서 compose.yml을 그대로 띄워 보기 위한 임시 Oracle.
+# CI에서 compose.yml을 띄워 보기 위한 임시 Oracle과 포트 설정.
 services:
+  web:
+    # GitHub가 빌려주는 컴퓨터에서 443이 이미 쓰이고 있을 때가 있어 다른 포트로 바꿔 연다.
+    ports: !override ["127.0.0.1:18080:80", "127.0.0.1:18443:443"]
+
   db:
     image: gvenzl/oracle-free:23.26.4-slim
     environment:
