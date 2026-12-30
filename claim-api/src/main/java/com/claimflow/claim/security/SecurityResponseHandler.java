@@ -90,6 +90,28 @@ public class SecurityResponseHandler {
                 ApiResponse.error("FORBIDDEN", "권한이 없거나 CSRF 토큰이 올바르지 않습니다."));
     }
 
+    void invalidAgentToken(HttpServletResponse response) throws IOException {
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        write(response, HttpStatus.UNAUTHORIZED,
+                ApiResponse.error("INVALID_AGENT_TOKEN", "토큰이 올바르지 않거나, 만료 또는 폐기되었습니다."));
+    }
+
+    void tooManyAgentCalls(HttpServletResponse response) throws IOException {
+        response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(AgentCallLimiter.WINDOW.toSeconds()));
+        write(response, HttpStatus.TOO_MANY_REQUESTS,
+                ApiResponse.error("TOO_MANY_AGENT_CALLS", "호출이 너무 많습니다. 1분 뒤에 다시 시도해 주세요."));
+    }
+
+    /** AI가 허용되지 않은 일을 시도한 것이므로 감사 로그에 남긴다. 기록되는 양은 호출 횟수 제한으로 막힌다. */
+    void agentDenied(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e)
+            throws IOException {
+        String target = request.getMethod() + " " + request.getRequestURI();
+        auditTrail.record(request.getRemoteUser(), "AGENT_DENIED",
+                target.length() <= 100 ? target : target.substring(0, 100), AuditResult.FAILURE, null);
+        write(response, HttpStatus.FORBIDDEN,
+                ApiResponse.error("AGENT_READ_ONLY", "이 토큰으로는 내 청구 조회만 할 수 있습니다."));
+    }
+
     private void write(HttpServletResponse response, HttpStatus status, ApiResponse<?> body) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

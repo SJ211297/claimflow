@@ -69,12 +69,15 @@ class DemoDataIntegrationTest extends IntegrationTestSupport {
         review(claimNo, "approve", "{\"approvedAmount\": 1000}").andExpect(status().isOk());
         assertThat(statusCounts()).isNotEqualTo(before);
 
+        postAs(CUSTOMER, "/api/v1/agent-tokens", "{\"name\": \"내 비서\"}").andExpect(status().isCreated());
+
         demoInitializer.run(null);
 
         assertThat(statusCounts()).isEqualTo(before);
         getAs(REVIEWER, "/api/v1/review/claims/" + claimNo).andExpect(status().isNotFound());
         assertThat(count("SELECT COUNT(*) FROM outbox_event")).isZero();
         assertThat(count("SELECT COUNT(*) FROM idempotency_key")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM agent_token")).isZero();
         assertThat(count("SELECT COUNT(*) FROM audit_log WHERE action = 'APPROVE_CLAIM' AND target = '" + claimNo + "'"))
                 .isEqualTo(1);
     }

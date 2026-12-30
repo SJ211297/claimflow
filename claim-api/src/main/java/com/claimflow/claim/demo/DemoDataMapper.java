@@ -24,6 +24,8 @@ interface DemoDataMapper {
 
     void deleteOutboxEvents();
 
+    void deleteAgentTokens();
+
     void deleteClaims();
 
     List<Long> findActivePolicyIds();

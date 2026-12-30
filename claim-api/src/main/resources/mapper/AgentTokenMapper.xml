@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.claimflow.claim.infrastructure.persistence.AgentTokenMapper">
+
+    <resultMap id="tokenResultMap" type="com.claimflow.claim.infrastructure.persistence.AgentToken">
+        <constructor>
+            <idArg name="id" column="id" javaType="java.lang.Long"/>
+            <arg name="name" column="name" javaType="java.lang.String"/>
+            <arg name="createdAt" column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg name="expiresAt" column="expires_at" javaType="java.time.LocalDateTime"/>
+            <arg name="lastUsedAt" column="last_used_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="ownerResultMap" type="com.claimflow.claim.infrastructure.persistence.AgentTokenOwner">
+        <constructor>
+            <idArg name="tokenId" column="id" javaType="java.lang.Long"/>
+            <arg name="username" column="username" javaType="java.lang.String"/>
+            <arg name="customerId" column="customer_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO agent_token (username, name, token_hash, created_at, expires_at)
+        VALUES (#{username}, #{name}, #{tokenHash}, #{createdAt}, #{expiresAt})
+    </insert>
+
+    <select id="findUsable" resultMap="tokenResultMap">
+        SELECT id, name, created_at, expires_at, last_used_at
+        FROM agent_token
+        WHERE username = #{username} AND revoked_at IS NULL AND expires_at &gt; #{now}
+        ORDER BY id DESC
+    </select>
+
+    <!-- 고객 계정이 아니면 조회할 청구가 없으므로 토큰도 쓸 수 없다. -->
+    <select id="findUsableOwner" resultMap="ownerResultMap">
+        SELECT t.id, u.username, u.customer_id
+        FROM agent_token t
+        JOIN user_account u ON u.username = t.username
+        WHERE t.token_hash = #{tokenHash} AND t.revoked_at IS NULL AND t.expires_at &gt; #{now}
+          AND u.role = 'CUSTOMER'
+    </select>
+
+    <update id="revoke">
+        UPDATE agent_token
+        SET revoked_at = #{now}
+        WHERE id = #{id} AND username = #{username} AND revoked_at IS NULL
+    </update>
+
+    <update id="touch">
+        UPDATE agent_token
+        SET last_used_at = #{now}
+        WHERE id = #{id} AND (last_used_at IS NULL OR last_used_at &lt; #{staleBefore})
+    </update>
+
+</mapper>

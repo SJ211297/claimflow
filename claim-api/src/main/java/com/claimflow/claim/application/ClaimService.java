@@ -90,6 +90,7 @@ public class ClaimService {
     }
 
     /** 고객 본인의 청구를 최근 것부터 조회한다. 다음 페이지가 있는지 알 수 있게 size보다 1건 더 돌려준다. */
+    @Audited(action = "LIST_OWN_CLAIMS")
     @Transactional(readOnly = true)
     public List<Claim> findOwnPageWithOneMore(Long customerId, int page, int size) {
         return claimRepository.findByCustomerId(customerId, (long) page * size, size + 1);

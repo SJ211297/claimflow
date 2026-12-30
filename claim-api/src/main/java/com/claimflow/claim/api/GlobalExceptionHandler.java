@@ -18,6 +18,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
+import com.claimflow.claim.exception.AgentTokenNotFoundException;
 import com.claimflow.claim.exception.ClaimNotFoundException;
 import com.claimflow.claim.exception.DailyClaimLimitExceededException;
 import com.claimflow.claim.exception.DocumentNotAcceptedException;
@@ -26,6 +27,7 @@ import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.exception.TooManyAgentTokensException;
 import com.claimflow.claim.exception.TooManyDocumentsException;
 import com.claimflow.common.response.ApiResponse;
 
@@ -63,6 +65,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(TooManyDocumentsException.class)
     public ResponseEntity<ApiResponse<Void>> handleTooManyDocuments(TooManyDocumentsException e) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_DOCUMENTS", e);
+    }
+
+    @ExceptionHandler(AgentTokenNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAgentTokenNotFound(AgentTokenNotFoundException e) {
+        return respond(HttpStatus.NOT_FOUND, "AGENT_TOKEN_NOT_FOUND", e);
+    }
+
+    @ExceptionHandler(TooManyAgentTokensException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooManyAgentTokens(TooManyAgentTokensException e) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_AGENT_TOKENS", e);
     }
 
     @ExceptionHandler(ApprovedAmountExceededException.class)

@@ -15,11 +15,11 @@ public class AuditTrail {
     private static final int MAX_DETAIL = 500;
 
     private final AuditLogMapper auditLogMapper;
-    private final AuditChannel channel;
+    private final AuditChannelProvider channelProvider;
 
-    public AuditTrail(AuditLogMapper auditLogMapper, AuditChannel channel) {
+    public AuditTrail(AuditLogMapper auditLogMapper, AuditChannelProvider channelProvider) {
         this.auditLogMapper = auditLogMapper;
-        this.channel = channel;
+        this.channelProvider = channelProvider;
     }
 
     /**
@@ -42,7 +42,8 @@ public class AuditTrail {
 
     private void insert(String actor, String action, String target, AuditResult result, String detail) {
         auditLogMapper.insert(new AuditLog(
-                null, actor, channel, action, target, result, maskAndTruncate(detail), LocalDateTime.now()));
+                null, actor, channelProvider.currentChannel(), action, target, result, maskAndTruncate(detail),
+                LocalDateTime.now()));
     }
 
     private static String maskAndTruncate(String detail) {
