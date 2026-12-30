@@ -59,7 +59,9 @@ jobs:
           } > deploy/.env
           docker compose up -d --wait --wait-timeout 300
           # localhost 인증서는 Caddy가 직접 만든 것이라 -k로 검사를 건너뛴다.
-          deploy/smoke-test.sh localhost -k
+          # 80, 443으로 보내는 요청을 compose.ci.yml에서 연 포트로 돌린다.
+          deploy/smoke-test.sh localhost -k \
+            --connect-to localhost:80:127.0.0.1:18080 --connect-to localhost:443:127.0.0.1:18443
           docker stats --no-stream
       - name: 실패하면 로그 보기
         if: failure()
