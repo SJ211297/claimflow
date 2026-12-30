@@ -19,12 +19,14 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.claimflow.claim.exception.ApprovedAmountExceededException;
 import com.claimflow.claim.exception.ClaimNotFoundException;
+import com.claimflow.claim.exception.DailyClaimLimitExceededException;
 import com.claimflow.claim.exception.DocumentNotAcceptedException;
 import com.claimflow.claim.exception.IdempotencyKeyReusedException;
 import com.claimflow.claim.exception.InvalidClaimStatusTransitionException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.exception.TooManyDocumentsException;
 import com.claimflow.common.response.ApiResponse;
 
 /**
@@ -51,6 +53,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PolicyNotActiveException.class)
     public ResponseEntity<ApiResponse<Void>> handlePolicyNotActive(PolicyNotActiveException e) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, "POLICY_NOT_ACTIVE", e);
+    }
+
+    @ExceptionHandler(DailyClaimLimitExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDailyLimit(DailyClaimLimitExceededException e) {
+        return respond(HttpStatus.TOO_MANY_REQUESTS, "DAILY_CLAIM_LIMIT_EXCEEDED", e);
+    }
+
+    @ExceptionHandler(TooManyDocumentsException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooManyDocuments(TooManyDocumentsException e) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_DOCUMENTS", e);
     }
 
     @ExceptionHandler(ApprovedAmountExceededException.class)

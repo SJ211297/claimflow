@@ -19,6 +19,18 @@ export const DOCUMENT_LABEL: Record<string, string> = {
 
 export const SOURCE_LABEL: Record<string, string> = { CUSTOMER: '고객 제출', HOSPITAL: '병원 제공' };
 
+export const PRODUCT_LABEL: Record<string, string> = {
+  'HEALTH-STANDARD-01': '건강보험 표준형',
+  'HEALTH-PREMIUM-01': '건강보험 고급형',
+};
+
+export interface Policy {
+  id: number;
+  productCode: string;
+  coverageAmount: number;
+  active: boolean;
+}
+
 export interface Claim {
   claimNo: string;
   status: ClaimStatus;
@@ -33,12 +45,26 @@ export interface ClaimPage {
   hasNext: boolean;
 }
 
+export interface SubmittedDocument {
+  docType: string;
+  source: string;
+  receivedAt: string;
+}
+
+/** 고객이 보는 상세. 누가 심사했는지는 서버가 보내지 않는다. */
+export interface MyClaimDetail extends Claim {
+  customer: { name: string; rrn: string | null; phone: string };
+  canSubmitDocument: boolean;
+  documents: SubmittedDocument[];
+  history: { status: ClaimStatus; reason: string | null; changedAt: string }[];
+}
+
 export interface ReviewDetail extends Claim {
   /** 서버가 이미 가려서 보낸 값이다. 화면은 원본을 받지 않는다. */
   customer: { name: string; rrn: string | null; phone: string };
   approvalLimit: number;
   nextStatuses: ClaimStatus[];
-  documents: { docType: string; source: string; receivedAt: string }[];
+  documents: SubmittedDocument[];
   history: { toStatus: ClaimStatus; actor: string; reason: string | null; changedAt: string }[];
 }
 

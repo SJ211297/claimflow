@@ -50,6 +50,14 @@
         OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
     </select>
 
+    <select id="countByCustomerIdSince" resultType="int" flushCache="true">
+        SELECT COUNT(*)
+        FROM claim c
+        JOIN policy p ON p.id = c.policy_id
+        WHERE p.customer_id = #{customerId}
+          AND c.created_at >= #{since}
+    </select>
+
     <!-- OFFSET은 건너뛸 행도 매번 읽지만, 이 방식은 (status, id) 인덱스에서 마지막 위치로 바로 찾아간다. -->
     <select id="findByStatusAfterId" resultMap="claimResultMap">
         SELECT id, claim_no, policy_id, status, claim_amount, approved_amount, version, created_at

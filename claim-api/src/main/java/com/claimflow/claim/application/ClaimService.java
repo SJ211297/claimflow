@@ -1,9 +1,11 @@
 package com.claimflow.claim.application;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,9 +18,11 @@ import com.claimflow.claim.domain.DocumentSource;
 import com.claimflow.claim.domain.DocumentType;
 import com.claimflow.claim.domain.Policy;
 import com.claimflow.claim.exception.ClaimNotFoundException;
+import com.claimflow.claim.exception.DailyClaimLimitExceededException;
 import com.claimflow.claim.exception.OptimisticLockConflictException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
+import com.claimflow.claim.exception.TooManyDocumentsException;
 import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryEntity;
 import com.claimflow.claim.infrastructure.persistence.ClaimStatusHistoryMapper;
@@ -31,6 +35,8 @@ import com.claimflow.common.audit.Audited;
 @Service
 public class ClaimService {
 
+    private static final int MAX_DOCUMENTS = 20;
+
     private final ClaimRepository claimRepository;
     private final ClaimStatusHistoryMapper claimStatusHistoryMapper;
     private final ClaimDocumentMapper claimDocumentMapper;
@@ -38,6 +44,7 @@ public class ClaimService {
     private final CustomerRepository customerRepository;
     private final ClaimNoGenerator claimNoGenerator;
     private final HospitalDocumentOutbox hospitalDocumentOutbox;
+    private final int dailyLimit;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimStatusHistoryMapper claimStatusHistoryMapper,
@@ -45,7 +52,8 @@ public class ClaimService {
                          PolicyMapper policyMapper,
                          CustomerRepository customerRepository,
                          ClaimNoGenerator claimNoGenerator,
-                         HospitalDocumentOutbox hospitalDocumentOutbox) {
+                         HospitalDocumentOutbox hospitalDocumentOutbox,
+                         @Value("${claim.daily-limit-per-customer}") int dailyLimit) {
         this.claimRepository = claimRepository;
         this.claimStatusHistoryMapper = claimStatusHistoryMapper;
         this.claimDocumentMapper = claimDocumentMapper;
@@ -53,6 +61,7 @@ public class ClaimService {
         this.customerRepository = customerRepository;
         this.claimNoGenerator = claimNoGenerator;
         this.hospitalDocumentOutbox = hospitalDocumentOutbox;
+        this.dailyLimit = dailyLimit;
     }
 
     @Transactional
@@ -67,6 +76,7 @@ public class ClaimService {
         if (!policy.isActive()) {
             throw new PolicyNotActiveException(policyId);
         }
+        ensureWithinDailyLimit(customerId);
         Claim claim = Claim.receive(claimNoGenerator.next(), policyId, claimAmount);
         claimRepository.save(claim);
         recordInitialHistory(claim);
@@ -119,7 +129,11 @@ public class ClaimService {
 
     @Transactional
     public ClaimDocument submitDocument(Long customerId, String claimNo, DocumentType docType) {
-        ClaimDocument document = loadOwnOrThrow(customerId, claimNo).submitDocument(docType, DocumentSource.CUSTOMER);
+        Claim claim = loadOwnOrThrow(customerId, claimNo);
+        ClaimDocument document = claim.submitDocument(docType, DocumentSource.CUSTOMER);
+        if (claimDocumentMapper.findByClaimId(claim.getId()).size() >= MAX_DOCUMENTS) {
+            throw new TooManyDocumentsException(MAX_DOCUMENTS);
+        }
         claimDocumentMapper.insert(document);
         return document;
     }
@@ -160,6 +174,14 @@ public class ClaimService {
         }
         claimStatusHistoryMapper.insert(ClaimStatusHistoryEntity.of(claim.getId(), transition));
         return claim;
+    }
+
+    /** 동시에 접수하면 한두 건 넘을 수 있다. 무한히 쌓이는 것만 막으면 되므로 잠그지 않는다. */
+    private void ensureWithinDailyLimit(Long customerId) {
+        if (dailyLimit > 0
+                && claimRepository.countByCustomerIdSince(customerId, LocalDate.now().atStartOfDay()) >= dailyLimit) {
+            throw new DailyClaimLimitExceededException(dailyLimit);
+        }
     }
 
     private void recordInitialHistory(Claim claim) {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
 import { AuthProvider } from './auth';
-import type { ReviewDetail } from './claim';
+import type { MyClaimDetail, ReviewDetail } from './claim';
 
 const CLAIM_NO = 'CL-20261229-000001';
 const LIST = '/api/v1/review/claims?status=UNDER_REVIEW&page=0';
@@ -79,16 +79,21 @@ describe('로그인', () => {
     expect(screen.getByText('진단서')).toBeTruthy();
   });
 
-  it('체험 계정을 알려 주는 서버면 버튼 한 번으로 로그인한다', async () => {
+  it('체험 계정을 알려 주는 서버면 역할을 골라 버튼 한 번으로 로그인한다', async () => {
     const fetchMock = mockServer({
       '/api/v1/auth/me': [fail(401, '로그인이 필요합니다.')],
-      '/api/v1/auth/demo-account': [ok({ username: 'reviewer1', password: 'open-pw' })],
+      '/api/v1/auth/demo-accounts': [
+        ok([
+          { role: 'CUSTOMER', username: 'customer1', password: 'open-pw' },
+          { role: 'REVIEWER', username: 'reviewer1', password: 'open-pw' },
+        ]),
+      ],
       '/api/v1/auth/login': [ok(REVIEWER)],
       [LIST]: [ok({ items: [underReview], page: 0, hasNext: false })],
     });
     const user = open('/');
 
-    await user.click(await screen.findByRole('button', { name: '체험 계정으로 로그인' }));
+    await user.click(await screen.findByRole('button', { name: '심사자로 체험' }));
 
     expect(await screen.findByRole('link', { name: CLAIM_NO })).toBeTruthy();
     const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith('/login'))!;
@@ -98,7 +103,7 @@ describe('로그인', () => {
   it('체험 계정이 없는 서버면 안내를 보여 주지 않는다', async () => {
     const fetchMock = mockServer({
       '/api/v1/auth/me': [fail(401, '로그인이 필요합니다.')],
-      '/api/v1/auth/demo-account': [ok(null)],
+      '/api/v1/auth/demo-accounts': [ok([])],
     });
     open('/');
 
@@ -107,11 +112,11 @@ describe('로그인', () => {
     expect(screen.queryByText('가입 없이 둘러보기')).toBeNull();
   });
 
-  it('심사자가 아니면 안내만 보여 주고 청구를 조회하지 않는다', async () => {
-    const fetchMock = mockServer({ '/api/v1/auth/me': [ok({ ...REVIEWER, role: 'CUSTOMER' })] });
+  it('관리자에게는 안내만 보여 주고 청구를 조회하지 않는다', async () => {
+    const fetchMock = mockServer({ '/api/v1/auth/me': [ok({ ...REVIEWER, role: 'ADMIN' })] });
     open('/');
 
-    expect(await screen.findByText('심사자 계정이 필요합니다')).toBeTruthy();
+    expect(await screen.findByText('관리자용 화면은 없습니다')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -214,4 +219,129 @@ describe('심사 처리', () => {
     expect(await screen.findByRole('button', { name: '심사 시작' })).toBeTruthy();
     expect(screen.queryByLabelText('승인')).toBeNull();
   });
+});
+
+describe('고객 화면', () => {
+  const CUSTOMER = { username: 'customer1', role: 'CUSTOMER', csrfToken: 'token-2' };
+  const POLICY = { id: 1, productCode: 'HEALTH-STANDARD-01', coverageAmount: 50000000, active: true };
+  const MY_DETAIL = `/api/v1/claims/${CLAIM_NO}`;
+  const received: MyClaimDetail = {
+    claimNo: CLAIM_NO,
+    status: 'RECEIVED',
+    claimAmount: 184300,
+    approvedAmount: null,
+    createdAt: '2026-12-29T16:41:23.19',
+    customer: { name: '김*상', rrn: '900230-1******', phone: '010-****-0001' },
+    canSubmitDocument: true,
+    documents: [],
+    history: [{ status: 'RECEIVED', reason: null, changedAt: '2026-12-29T16:41:23.19' }],
+  };
+
+  it('목록에서 상세로 들어갈 수 있고, 심사 처리 버튼은 없다', async () => {
+    mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/claims?page=0': [ok({ items: [received], page: 0, hasNext: false })],
+      [MY_DETAIL]: [ok(received)],
+    });
+    const user = open('/');
+
+    await user.click(await screen.findByRole('link', { name: /184,300원/ }));
+
+    expect(await screen.findByRole('heading', { name: '진행 과정' })).toBeTruthy();
+    expect(screen.queryByText('심사 처리')).toBeNull();
+  });
+
+  it('응답을 못 받고 다시 누르면 같은 키를 보내고, 접수되면 상세로 간다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/policies': [ok([POLICY])],
+      '/api/v1/claims': [fail(500, '잠시 뒤 다시 시도해 주세요.'), ok(received)],
+      [MY_DETAIL]: [ok(received)],
+    });
+    const user = open('/new');
+
+    await user.type(await screen.findByLabelText('청구 금액(원)'), '184300');
+    await user.click(screen.getByRole('button', { name: '184,300원 청구하기' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: '184,300원 청구하기' }));
+
+    expect(await screen.findByText('청구를 접수했습니다.')).toBeTruthy();
+    const sent = claimPosts(fetchMock);
+    expect(sent.map(([, init]) => init!.body)).toEqual(Array(2).fill('{"policyId":1,"claimAmount":184300}'));
+    expect(sent[0][1]!.headers).toMatchObject({ 'X-CSRF-TOKEN': 'token-2', 'Idempotency-Key': expect.stringMatching(/.{36}/) });
+    expect(keyOf(sent[1])).toBe(keyOf(sent[0]));
+  });
+
+  it('금액을 고쳐서 다시 보내면 다른 청구이므로 새 키를 쓴다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/policies': [ok([POLICY])],
+      '/api/v1/claims': [fail(500, '오류')],
+    });
+    const user = open('/new');
+
+    const amount = await screen.findByLabelText('청구 금액(원)');
+    await user.type(amount, '1000');
+    await user.click(screen.getByRole('button', { name: '1,000원 청구하기' }));
+    await screen.findByRole('alert');
+    await user.type(amount, '0');
+    await user.click(screen.getByRole('button', { name: '10,000원 청구하기' }));
+
+    await waitFor(() => expect(claimPosts(fetchMock)).toHaveLength(2));
+    const [first, second] = claimPosts(fetchMock);
+    expect(keyOf(second)).not.toBe(keyOf(first));
+  });
+
+  it('계약을 고르지 않았거나 금액이 없으면 보내지 않는다', async () => {
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      '/api/v1/policies': [ok([POLICY, { ...POLICY, id: 2, productCode: 'HEALTH-PREMIUM-01' }, { ...POLICY, id: 3, productCode: 'OLD', active: false }])],
+    });
+    const user = open('/new');
+
+    await user.click(await screen.findByRole('button', { name: '청구하기' }));
+    expect(screen.getByRole('alert').textContent).toBe('계약을 골라 주세요.');
+    expect((screen.getByLabelText(/OLD/) as HTMLInputElement).disabled).toBe(true);
+
+    await user.click(screen.getByLabelText(/건강보험 고급형/));
+    await user.click(screen.getByRole('button', { name: '청구하기' }));
+    expect(screen.getByRole('alert').textContent).toBe('청구 금액을 입력해 주세요.');
+    expect(claimPosts(fetchMock)).toHaveLength(0);
+  });
+
+  it('보완 요청 사유를 보고 서류를 내면 목록에 나타난다', async () => {
+    const requested: MyClaimDetail = {
+      ...received,
+      status: 'DOC_REQUESTED',
+      history: [...received.history, { status: 'DOC_REQUESTED', reason: '영수증이 필요합니다', changedAt: '2026-12-29T17:00:00' }],
+    };
+    const submitted = { ...requested, documents: [{ docType: 'RECEIPT', source: 'CUSTOMER', receivedAt: '2026-12-29T18:00:00' }] };
+    const fetchMock = mockServer({
+      '/api/v1/auth/me': [ok(CUSTOMER)],
+      [MY_DETAIL]: [ok(requested), ok(submitted)],
+      [`${MY_DETAIL}/documents`]: [ok(null)],
+    });
+    const user = open(`/claims/${CLAIM_NO}`);
+
+    expect(await screen.findByText('영수증이 필요합니다')).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('제출할 서류'), '진료비 영수증');
+    await user.click(screen.getByRole('button', { name: '서류 제출' }));
+
+    expect(await screen.findByText('고객 제출')).toBeTruthy();
+    const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith('/documents'))!;
+    expect(init!.body).toBe('{"docType":"RECEIPT"}');
+  });
+
+  it('서버가 받지 않는 상태면 서류 제출 칸을 보여 주지 않는다', async () => {
+    mockServer({ '/api/v1/auth/me': [ok(CUSTOMER)], [MY_DETAIL]: [ok({ ...received, status: 'PAID', canSubmitDocument: false })] });
+    open(`/claims/${CLAIM_NO}`);
+
+    expect(await screen.findByText('보험금을 지급했습니다.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '서류 제출' })).toBeNull();
+  });
+
+  type Call = [url: string, init?: RequestInit];
+  const claimPosts = (fetchMock: ReturnType<typeof mockServer>) =>
+    fetchMock.mock.calls.filter(([url]) => url === '/api/v1/claims') as Call[];
+  const keyOf = ([, init]: Call) => (init!.headers as Record<string, string>)['Idempotency-Key'];
 });

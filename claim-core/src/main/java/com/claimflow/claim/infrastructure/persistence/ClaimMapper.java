@@ -23,6 +23,8 @@ public interface ClaimMapper {
     List<ClaimEntity> findByCustomerId(@Param("customerId") long customerId, @Param("offset") long offset,
                                        @Param("limit") int limit);
 
+    int countByCustomerIdSince(@Param("customerId") long customerId, @Param("since") LocalDateTime since);
+
     List<ClaimEntity> findByStatusAfterId(@Param("status") String status, @Param("afterId") long afterId,
                                           @Param("limit") int limit);
 

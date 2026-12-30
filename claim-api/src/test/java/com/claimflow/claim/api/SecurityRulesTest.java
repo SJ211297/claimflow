@@ -184,7 +184,7 @@ class SecurityRulesTest {
 
     @Test
     void 공개용_서버가_아니면_체험_계정을_알려_주지_않는다() throws Exception {
-        mockMvc.perform(get("/api/v1/auth/demo-account"))
+        mockMvc.perform(get("/api/v1/auth/demo-accounts"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
     }

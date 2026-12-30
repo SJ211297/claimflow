@@ -3,6 +3,7 @@ package com.claimflow.claim.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import com.claimflow.claim.domain.Claim;
 import com.claimflow.claim.domain.ClaimRepository;
 import com.claimflow.claim.domain.Policy;
+import com.claimflow.claim.exception.DailyClaimLimitExceededException;
 import com.claimflow.claim.exception.PolicyNotActiveException;
 import com.claimflow.claim.exception.PolicyNotFoundException;
 import com.claimflow.claim.infrastructure.persistence.ClaimDocumentMapper;
@@ -35,7 +37,7 @@ class ClaimServiceTest {
     private final ClaimNoGenerator claimNoGenerator = mock(ClaimNoGenerator.class);
     private final HospitalDocumentOutbox hospitalDocumentOutbox = mock(HospitalDocumentOutbox.class);
     private final ClaimService claimService = new ClaimService(claimRepository, historyMapper,
-            mock(ClaimDocumentMapper.class), policyMapper, mock(CustomerRepository.class), claimNoGenerator, hospitalDocumentOutbox);
+            mock(ClaimDocumentMapper.class), policyMapper, mock(CustomerRepository.class), claimNoGenerator, hospitalDocumentOutbox, 3);
 
     @Test
     void 접수하면_청구와_최초_이력과_진단서_요청을_저장한다() {
@@ -48,6 +50,18 @@ class ClaimServiceTest {
         verify(claimRepository, times(1)).save(claim);
         verify(historyMapper, times(1)).insert(any());
         verify(hospitalDocumentOutbox, times(1)).requestDiagnosis(claim);
+    }
+
+    @Test
+    void 하루_접수_건수를_넘으면_저장하지_않는다() {
+        when(policyMapper.findById(1L)).thenReturn(Optional.of(policy("ACTIVE")));
+        when(claimRepository.countByCustomerIdSince(eq(CUSTOMER_ID), any())).thenReturn(2, 3);
+
+        claimService.createClaim(CUSTOMER_ID, 1L, BigDecimal.TEN);
+        assertThatThrownBy(() -> claimService.createClaim(CUSTOMER_ID, 1L, BigDecimal.TEN))
+                .isInstanceOf(DailyClaimLimitExceededException.class).hasMessageContaining("3건");
+
+        verify(claimRepository, times(1)).save(any());
     }
 
     @Test

@@ -9,17 +9,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import com.claimflow.claim.domain.ClaimRepository;
 import com.jayway.jsonpath.JsonPath;
 
 /** 고객 화면이 쓰는 조회 API. */
 class CustomerQueryIntegrationTest extends IntegrationTestSupport {
+
+    @Autowired
+    ClaimRepository claimRepository;
 
     @Test
     void 내_계약만_나온다() throws Exception {
@@ -73,6 +80,30 @@ class CustomerQueryIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isCreated());
         getAs(CUSTOMER, "/api/v1/claims/" + claimNo)
                 .andExpect(jsonPath("$.data.documents[*].docType", contains("RECEIPT")));
+    }
+
+    @Test
+    void 서류는_청구마다_20개까지만_받는다() throws Exception {
+        String claimNo = createClaim("500000");
+        for (int i = 0; i < 20; i++) {
+            postAs(CUSTOMER, "/api/v1/claims/" + claimNo + "/documents", "{\"docType\": \"ETC\"}").andExpect(status().isCreated());
+        }
+
+        postAs(CUSTOMER, "/api/v1/claims/" + claimNo + "/documents", "{\"docType\": \"ETC\"}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("TOO_MANY_DOCUMENTS"));
+    }
+
+    @Test
+    void 하루_건수는_내_청구만_센다() throws Exception {
+        createClaim("1000");
+        long customerId = jdbcClient.sql("SELECT customer_id FROM user_account WHERE username = 'customer1'")
+                .query(Long.class).single();
+
+        assertThat(claimRepository.countByCustomerIdSince(customerId, LocalDate.now().atStartOfDay()))
+                .isEqualTo(ownClaims(CUSTOMER).size());
+        assertThat(claimRepository.countByCustomerIdSince(customerId, LocalDateTime.now().plusMinutes(1))).isZero();
+        assertThat(claimRepository.countByCustomerIdSince(-1L, LocalDate.now().atStartOfDay())).isZero();
     }
 
     @Test

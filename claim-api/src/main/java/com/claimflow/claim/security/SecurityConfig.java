@@ -24,7 +24,7 @@ public class SecurityConfig {
                                             LoginAttemptLimiter limiter) throws Exception {
         return http
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/demo-account").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/demo-accounts").permitAll()
                         .requestMatchers("/api/v1/claims/**", "/api/v1/policies/**").hasRole(UserRole.CUSTOMER.name())
                         .requestMatchers("/api/v1/review/**").hasRole(UserRole.REVIEWER.name())
                         .requestMatchers("/api/v1/admin/**").hasRole(UserRole.ADMIN.name())

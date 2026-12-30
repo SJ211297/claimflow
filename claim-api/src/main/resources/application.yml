@@ -32,6 +32,10 @@ login:
   max-attempts: 5
   window: 10m
 
+# 고객 한 명이 하루에 접수할 수 있는 건수. 0이면 제한하지 않는다.
+claim:
+  daily-limit-per-customer: 0
+
 audit:
   channel: WEB
 
