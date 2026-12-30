@@ -17,6 +17,9 @@ export function MyClaimsPage() {
           보험금 청구하기
         </Link>
       </div>
+      <p className="agent-link">
+        <Link to="/agent">AI 비서에게 진행 상황 물어보기</Link>
+      </p>
 
       {error && (
         <p className="error" role="alert">
