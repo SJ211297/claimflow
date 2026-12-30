@@ -167,19 +167,35 @@ class ClaimToolsTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "Basic abc", "Bearer  "})
     void 토큰이_없으면_401이다(String authorization) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
-                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
-        if (!authorization.isEmpty()) {
-            request.header("Authorization", authorization);
-        }
-
-        HttpResponse<String> response =
-                HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = send(authorization, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
 
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.headers().firstValue("WWW-Authenticate")).contains("Bearer");
         assertThat(response.body()).doesNotContain("get_my_claims");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_my_claims\",\"arguments\":5}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}",
+            "JSON이 아닌 요청",
+            "{}",
+    })
+    void 형식이_깨진_요청에_내부_정보를_알려_주지_않는다(String body) throws Exception {
+        HttpResponse<String> response = send("Bearer " + TOKEN, body);
+
+        assertThat(response.statusCode()).isGreaterThanOrEqualTo(400);
+        assertThat(response.body()).doesNotContain("stackTrace", "java.", "io.modelcontextprotocol", ".java");
+    }
+
+    private HttpResponse<String> send(String authorization, String body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (!authorization.isEmpty()) {
+            request.header("Authorization", authorization);
+        }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static void reply(int status, String body) {
