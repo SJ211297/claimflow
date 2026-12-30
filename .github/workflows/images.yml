@@ -35,14 +35,15 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: ./gradlew :claim-api:bootJar
+      - run: ./gradlew :claim-api:bootJar :agent-gateway:bootJar
       - run: npm ci && npm run build
         working-directory: web
       - name: 이미지 만들기
         run: |
           # 이 라벨이 있어야 이미지가 저장소와 연결되고, 아래에서 쓰는 GITHUB_TOKEN이 올릴 권한을 얻는다.
           label="org.opencontainers.image.source=https://github.com/${{ github.repository }}"
-          docker build -f deploy/api.Dockerfile --label "$label" -t "ghcr.io/sj211297/claimflow-api:$IMAGE_TAG" .
+          docker build -f deploy/app.Dockerfile --build-arg APP=claim-api --label "$label" -t "ghcr.io/sj211297/claimflow-api:$IMAGE_TAG" .
+          docker build -f deploy/app.Dockerfile --build-arg APP=agent-gateway --label "$label" -t "ghcr.io/sj211297/claimflow-agent:$IMAGE_TAG" .
           docker build -f deploy/web.Dockerfile --label "$label" -t "ghcr.io/sj211297/claimflow-web:$IMAGE_TAG" .
 
       # 서버와 같은 compose.yml, 같은 메모리 제한으로 띄운다. 값은 실행할 때마다 새로 만든다.
@@ -65,14 +66,14 @@ jobs:
           docker stats --no-stream
       - name: 실패하면 로그 보기
         if: failure()
-        run: docker compose logs --tail 80 web api
+        run: docker compose logs --tail 80 web api agent
 
       # 확인이 끝난 바로 그 이미지를 올린다. 커밋 번호 태그가 남아 있어 이전 버전으로 되돌릴 수 있다.
       - name: 이미지 올리기
         if: github.event_name == 'push'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for name in claimflow-api claimflow-web; do
+          for name in claimflow-api claimflow-agent claimflow-web; do
             docker tag "ghcr.io/sj211297/$name:$IMAGE_TAG" "ghcr.io/sj211297/$name:latest"
             docker push "ghcr.io/sj211297/$name:$IMAGE_TAG"
             docker push "ghcr.io/sj211297/$name:latest"

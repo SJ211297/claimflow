@@ -1,7 +1,9 @@
-# 먼저 ./gradlew :claim-api:bootJar 로 jar를 만든 뒤 저장소 루트에서 빌드한다.
+# claim-api와 agent-gateway가 함께 쓴다. 어떤 앱인지는 --build-arg APP=claim-api 처럼 정한다.
+# 먼저 ./gradlew :claim-api:bootJar :agent-gateway:bootJar 로 jar를 만든 뒤 저장소 루트에서 빌드한다.
 FROM eclipse-temurin:21-jre-alpine AS layers
 WORKDIR /build
-COPY claim-api/build/libs/claim-api-0.1.0.jar app.jar
+ARG APP
+COPY ${APP}/build/libs/${APP}-0.1.0.jar app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --destination out
 
 FROM eclipse-temurin:21-jre-alpine
@@ -14,5 +16,4 @@ COPY --from=layers /build/out/spring-boot-loader/ ./
 COPY --from=layers /build/out/snapshot-dependencies/ ./
 COPY --from=layers /build/out/application/ ./
 USER app
-EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
