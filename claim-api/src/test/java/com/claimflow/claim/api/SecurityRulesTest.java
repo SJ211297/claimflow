@@ -88,6 +88,10 @@ class SecurityRulesTest {
             "/api/v1/admin/audit-logs,  ADMIN,    200",
             "/api/v1/claims/CL-1,       REVIEWER, 403",
             "/api/v1/claims/CL-1,       ADMIN,    403",
+            "/api/v1/claims,            CUSTOMER, 200",
+            "/api/v1/claims,            REVIEWER, 403",
+            "/api/v1/policies,          CUSTOMER, 200",
+            "/api/v1/policies,          REVIEWER, 403",
     })
     void 역할에_맞는_API만_쓸_수_있다(String path, UserRole role, int expected) throws Exception {
         mockMvc.perform(get(path).with(user(loginUser(role)))).andExpect(status().is(expected));

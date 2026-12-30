@@ -20,6 +20,9 @@ public interface ClaimMapper {
     List<ClaimEntity> findByStatus(@Param("status") String status, @Param("offset") long offset,
                                    @Param("limit") int limit);
 
+    List<ClaimEntity> findByCustomerId(@Param("customerId") long customerId, @Param("offset") long offset,
+                                       @Param("limit") int limit);
+
     List<ClaimEntity> findByStatusAfterId(@Param("status") String status, @Param("afterId") long afterId,
                                           @Param("limit") int limit);
 

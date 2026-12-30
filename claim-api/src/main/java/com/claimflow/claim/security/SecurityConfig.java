@@ -25,7 +25,7 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/demo-account").permitAll()
-                        .requestMatchers("/api/v1/claims/**").hasRole(UserRole.CUSTOMER.name())
+                        .requestMatchers("/api/v1/claims/**", "/api/v1/policies/**").hasRole(UserRole.CUSTOMER.name())
                         .requestMatchers("/api/v1/review/**").hasRole(UserRole.REVIEWER.name())
                         .requestMatchers("/api/v1/admin/**").hasRole(UserRole.ADMIN.name())
                         .anyRequest().authenticated())

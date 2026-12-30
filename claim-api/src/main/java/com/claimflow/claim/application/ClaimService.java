@@ -74,6 +74,17 @@ public class ClaimService {
         return claim;
     }
 
+    @Transactional(readOnly = true)
+    public List<Policy> findOwnPolicies(Long customerId) {
+        return policyMapper.findByCustomerId(customerId);
+    }
+
+    /** 고객 본인의 청구를 최근 것부터 조회한다. 다음 페이지가 있는지 알 수 있게 size보다 1건 더 돌려준다. */
+    @Transactional(readOnly = true)
+    public List<Claim> findOwnPageWithOneMore(Long customerId, int page, int size) {
+        return claimRepository.findByCustomerId(customerId, (long) page * size, size + 1);
+    }
+
     /** 고객이 본인 청구를 조회한다. */
     @Audited(action = "VIEW_OWN_CLAIM")
     @Transactional(readOnly = true)
@@ -88,14 +99,16 @@ public class ClaimService {
         Claim claim = loadOrThrow(claimNo);
         return new ReviewDetail(
                 detailOf(claim),
-                claim.approvalLimit(loadPolicyOrThrow(claim.getPolicyId()).coverageAmount()),
-                claimDocumentMapper.findByClaimId(claim.getId()),
-                claimStatusHistoryMapper.findByClaimId(claim.getId()));
+                claim.approvalLimit(loadPolicyOrThrow(claim.getPolicyId()).coverageAmount()));
     }
 
     private ClaimDetail detailOf(Claim claim) {
         // 계약에는 고객이 반드시 있다(NOT NULL, FK). 없다면 데이터가 깨진 것이므로 500이 맞다.
-        return new ClaimDetail(claim, customerRepository.findByPolicyId(claim.getPolicyId()).orElseThrow());
+        return new ClaimDetail(
+                claim,
+                customerRepository.findByPolicyId(claim.getPolicyId()).orElseThrow(),
+                claimDocumentMapper.findByClaimId(claim.getId()),
+                claimStatusHistoryMapper.findByClaimId(claim.getId()));
     }
 
     /** 다음 페이지가 있는지 알 수 있게 size보다 1건 더 돌려준다. */
