@@ -2,6 +2,7 @@ package com.claimflow.hospital;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 
@@ -29,7 +30,8 @@ class DelayTest {
     @Test
     void 타임아웃이_나도_이미_발급됐고_같은_ID로_재시도하면_중복되지_않는다() {
         assertThatThrownBy(() -> request(Duration.ofMillis(500))).isInstanceOf(ResourceAccessException.class);
-        assertThat(documentService.issuedCount()).isEqualTo(1);
+        // 첫 요청은 서버 준비 때문에 느릴 수 있어, 서버가 뒤늦게 발급할 때까지 기다린다.
+        await().untilAsserted(() -> assertThat(documentService.issuedCount()).isEqualTo(1));
 
         IssuedDocument document = request(Duration.ofSeconds(10));
 

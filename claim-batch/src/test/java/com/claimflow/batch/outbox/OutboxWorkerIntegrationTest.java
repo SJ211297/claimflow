@@ -41,7 +41,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 
 /** 실제 Oracle과 가짜 병원 서버로 워커를 검증한다. 기다리지 않도록 재시도 시각은 DB에서 당긴다. */
 @Tag("integration")
-@SpringBootTest(properties = {"outbox.scheduling-enabled=false", "outbox.max-attempts=3", "hospital.read-timeout=500ms"})
+@SpringBootTest(properties = {"outbox.scheduling-enabled=false", "outbox.max-attempts=3", "hospital.read-timeout=2s"})
 @ActiveProfiles("worker")
 @Import(OracleTestConfig.class)
 class OutboxWorkerIntegrationTest {
@@ -124,7 +124,7 @@ class OutboxWorkerIntegrationTest {
     @Test
     void 응답이_늦으면_실패로_단정하지_않고_재시도한다() {
         insertClaimWithEvent("CL-1", "RECEIVED");
-        behavior = claimNo -> HospitalClientTest.json(claimNo).setHeadersDelay(3, TimeUnit.SECONDS);
+        behavior = claimNo -> HospitalClientTest.json(claimNo).setHeadersDelay(5, TimeUnit.SECONDS);
 
         worker.poll();
 
